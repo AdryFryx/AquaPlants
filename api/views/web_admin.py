@@ -10,8 +10,9 @@ from django.utils import timezone
 
 from ..models import Dispositivo, Medicion, InformeFalla, Cultivo, AlertaGenerada
 from ..permissions import es_administrador, es_supervisor
+from ..services.auditoria import registrar_auditoria
 from .web_supervisor import render_dashboard_supervisor
-from .presets import PLANTACIONES_PRESETS, aplicar_preset_a_cultivo
+from .presets import PLANTACIONES_PRESETS, aplicar_preset_a_cultivo, obtener_especie_base
 
 
 @login_required(login_url='login_web')
@@ -61,8 +62,9 @@ def detalle_dispositivo_web(request, dispositivo_id):
     es_admin = es_administrador(request.user)
     supervisores = User.objects.filter(groups__name='SUPERVISOR') if es_admin else []
 
+    cultivos_activos = dispositivo.cultivos.filter(activo=True)
     cultivos_data = []
-    for c in dispositivo.cultivos.filter(activo=True):
+    for c in cultivos_activos:
         reglas = {
             r.variable: {'min': r.rango_minimo, 'max': r.rango_maximo}
             for r in c.reglas.all()
@@ -78,6 +80,7 @@ def detalle_dispositivo_web(request, dispositivo_id):
         'rol': 'Administrador' if es_admin else 'Supervisor',
         'es_admin': es_admin,
         'disp': dispositivo,
+        'cultivos_activos': cultivos_activos,
         'supervisores': supervisores,
         'plantas_disponibles': list(PLANTACIONES_PRESETS.keys()),
         'cultivos_json': json.dumps(cultivos_data),
@@ -96,6 +99,7 @@ def datos_dispositivo_realtime(request, dispositivo_id):
 
     return JsonResponse({
         'estado_conexion': dispositivo.estado_conexion,
+        'esta_en_linea': dispositivo.esta_en_linea,
         'etiquetas': [m.timestamp.strftime('%H:%M:%S') for m in mediciones],
         'temperatura': [m.temperatura if m.temperatura is not None else 0 for m in mediciones],
         'agua': [m.nivel_agua if m.nivel_agua is not None else 0 for m in mediciones],
@@ -108,7 +112,7 @@ def datos_dispositivo_realtime(request, dispositivo_id):
 @login_required(login_url='login_web')
 @require_POST
 def asignar_reporte_cliente(request):
-    """NUEVO: El Admin detalla el reporte del cliente y lo deriva a un Supervisor."""
+    """El Admin detalla el reporte del cliente y lo deriva a un Supervisor."""
     if not es_administrador(request.user):
         return redirect('dashboard_admin')
 
@@ -126,6 +130,13 @@ def asignar_reporte_cliente(request):
         informe.estado = 'PENDIENTE'
         informe.save()
 
+        registrar_auditoria(
+            accion='UPDATE',
+            modelo='InformeFalla',
+            objeto_id=informe.id,
+            detalle=f'Reporte derivado al supervisor @{supervisor.username}',
+            request=request,
+        )
         messages.success(request, f"Reporte derivado a {supervisor.first_name} correctamente.")
     except (InformeFalla.DoesNotExist, User.DoesNotExist):
         messages.error(request, "Error al asignar el reporte.")
@@ -148,12 +159,19 @@ def crear_informe_falla(request):
         dispositivo = Dispositivo.objects.get(id=dispositivo_id)
         supervisor = User.objects.get(id=supervisor_id, groups__name='SUPERVISOR')
 
-        InformeFalla.objects.create(
+        informe = InformeFalla.objects.create(
             dispositivo=dispositivo,
             administrador_creador=request.user,
             supervisor_asignado=supervisor,
             descripcion=descripcion,
             estado='PENDIENTE'
+        )
+        registrar_auditoria(
+            accion='CREATE',
+            modelo='InformeFalla',
+            objeto_id=informe.id,
+            detalle=f'Falla creada para {dispositivo.nombre_instalacion} asignada a @{supervisor.username}',
+            request=request,
         )
         messages.success(request, f'Informe de falla enviado a {supervisor.first_name} exitosamente.')
     except (Dispositivo.DoesNotExist, User.DoesNotExist):
@@ -165,6 +183,9 @@ def crear_informe_falla(request):
 @login_required(login_url='login_web')
 @require_POST
 def crear_cliente_web(request):
+    if not es_administrador(request.user):
+        return redirect('dashboard_admin')
+
     username = request.POST.get('username')
     nombre = request.POST.get('nombre')
     apellido = request.POST.get('apellido')
@@ -195,6 +216,14 @@ def crear_cliente_web(request):
     )
     cultivo_inicial = Cultivo.objects.create(dispositivo=nuevo_disp, tipo_planta='Lechuga', semanas_ciclo=5)
     aplicar_preset_a_cultivo(cultivo_inicial)
+
+    registrar_auditoria(
+        accion='CREATE',
+        modelo='User/Dispositivo',
+        objeto_id=nuevo_disp.id,
+        detalle=f'Cliente @{nuevo_user.username} y torre {nuevo_disp.mac_address} creados',
+        request=request,
+    )
 
     messages.success(request, f"¡Cliente {nombre} y su dispositivo {mac_address} creados con éxito!")
     return redirect('dashboard_admin')
@@ -230,6 +259,14 @@ def crear_empleado_web(request):
         grupo, _ = Group.objects.get_or_create(name='SUPERVISOR')
         nuevo_user.groups.add(grupo)
 
+    registrar_auditoria(
+        accion='CREATE',
+        modelo='User',
+        objeto_id=nuevo_user.id,
+        detalle=f'Empleado @{nuevo_user.username} creado con rol {rol}',
+        request=request,
+    )
+
     messages.success(request, f"¡Empleado {nombre} registrado como {rol} exitosamente!")
     return redirect('dashboard_admin')
 
@@ -241,11 +278,20 @@ def editar_usuario_web(request):
         return redirect('dashboard_admin')
 
     user_id = request.POST.get('usuario_id')
-    user = User.objects.get(id=user_id)
+    user = get_object_or_404(User, id=user_id)
     user.first_name = request.POST.get('nombre')
     user.last_name = request.POST.get('apellido')
     user.email = request.POST.get('email')
     user.save()
+
+    registrar_auditoria(
+        accion='UPDATE',
+        modelo='User',
+        objeto_id=user.id,
+        detalle=f'Datos actualizados para @{user.username}',
+        request=request,
+    )
+
     messages.success(request, f"Datos de @{user.username} actualizados.")
     return redirect('dashboard_admin')
 
@@ -257,9 +303,19 @@ def eliminar_usuario_web(request):
         return redirect('dashboard_admin')
 
     user_id = request.POST.get('usuario_id')
-    user = User.objects.get(id=user_id)
+    user = get_object_or_404(User, id=user_id)
     nombre = user.username
+    uid = user.id
     user.delete()
+
+    registrar_auditoria(
+        accion='DELETE',
+        modelo='User',
+        objeto_id=uid,
+        detalle=f'Usuario @{nombre} eliminado del sistema',
+        request=request,
+    )
+
     messages.success(request, f"El usuario @{nombre} fue eliminado del sistema.")
     return redirect('dashboard_admin')
 
@@ -274,8 +330,16 @@ def cambiar_estado_dispositivo(request):
     try:
         dispositivo = Dispositivo.objects.get(id=dispositivo_id)
         dispositivo.estado_conexion = not dispositivo.estado_conexion
-        dispositivo.save()
+        dispositivo.save(update_fields=['estado_conexion'])
         estado_texto = "En línea" if dispositivo.estado_conexion else "Desconectado"
+
+        registrar_auditoria(
+            accion='UPDATE',
+            modelo='Dispositivo',
+            objeto_id=dispositivo.id,
+            detalle=f'Estado manual cambiado a {estado_texto} ({dispositivo.mac_address})',
+            request=request,
+        )
         messages.success(request, f'Dispositivo {dispositivo.mac_address} cambiado a: {estado_texto}')
     except Dispositivo.DoesNotExist:
         messages.error(request, 'Error al cambiar el estado: Dispositivo no encontrado.')
@@ -286,22 +350,34 @@ def cambiar_estado_dispositivo(request):
 @login_required(login_url='login_web')
 @require_POST
 def configurar_torre_web(request):
+    if not es_administrador(request.user):
+        return redirect('dashboard_admin')
+
     dispositivo_id = request.POST.get('dispositivo_id')
     latitud = request.POST.get('latitud')
     longitud = request.POST.get('longitud')
     tipo_planta = request.POST.get('tipo_planta')
     semanas_ciclo = request.POST.get('semanas_ciclo')
 
-    dispositivo = Dispositivo.objects.get(id=dispositivo_id)
+    dispositivo = get_object_or_404(Dispositivo, id=dispositivo_id)
     dispositivo.latitud = float(latitud) if latitud else None
     dispositivo.longitud = float(longitud) if longitud else None
-    dispositivo.save()
+    dispositivo.save(update_fields=['latitud', 'longitud'])
 
-    if hasattr(dispositivo, 'cultivo_activo'):
-        cultivo = dispositivo.cultivo_activo
+    cultivo = dispositivo.cultivos.filter(activo=True).first()
+    if cultivo and tipo_planta:
         cultivo.tipo_planta = tipo_planta
-        cultivo.semanas_ciclo = int(semanas_ciclo)
+        if semanas_ciclo:
+            cultivo.semanas_ciclo = int(semanas_ciclo)
         cultivo.save()
+
+    registrar_auditoria(
+        accion='CONFIG',
+        modelo='Dispositivo',
+        objeto_id=dispositivo.id,
+        detalle=f'Configuración actualizada para {dispositivo.nombre_instalacion} (lat={dispositivo.latitud}, lng={dispositivo.longitud})',
+        request=request,
+    )
 
     messages.success(request, f"Configuración de {dispositivo.nombre_instalacion} actualizada exitosamente.")
     return redirect('dashboard_admin')
@@ -317,12 +393,22 @@ def eliminar_dispositivo_web(request):
     try:
         dispositivo = Dispositivo.objects.get(id=dispositivo_id)
         mac = dispositivo.mac_address
+        did = dispositivo.id
         dispositivo.delete()
+
+        registrar_auditoria(
+            accion='DELETE',
+            modelo='Dispositivo',
+            objeto_id=did,
+            detalle=f'Torre con MAC {mac} eliminada',
+            request=request,
+        )
         messages.success(request, f"La torre con MAC {mac} y todo su historial fueron eliminados correctamente.")
     except Dispositivo.DoesNotExist:
         messages.error(request, "Error: El dispositivo no existe.")
 
     return redirect('dashboard_admin')
+
 
 @login_required(login_url='login_web')
 @require_POST
@@ -332,12 +418,7 @@ def agregar_cultivo_web(request):
 
     dispositivo_id = request.POST.get('dispositivo_id')
     tipo_planta = (request.POST.get('tipo_planta') or '').strip()
-
-    especie_base = tipo_planta
-    if tipo_planta.startswith('Lechuga'):
-        especie_base = 'Lechuga'
-    elif tipo_planta.startswith('Acelga'):
-        especie_base = 'Acelga'
+    especie_base = obtener_especie_base(tipo_planta)
 
     if especie_base not in PLANTACIONES_PRESETS:
         messages.error(request, "Tipo de plantación no válido.")
@@ -352,6 +433,14 @@ def agregar_cultivo_web(request):
     cultivo = Cultivo.objects.create(dispositivo=dispositivo, tipo_planta=tipo_planta)
     aplicar_preset_a_cultivo(cultivo)
 
+    registrar_auditoria(
+        accion='CREATE',
+        modelo='Cultivo',
+        objeto_id=cultivo.id,
+        detalle=f'Plantación {tipo_planta} asignada a {dispositivo.nombre_instalacion}',
+        request=request,
+    )
+
     messages.success(request, f"Plantación de {tipo_planta} asignada a {dispositivo.nombre_instalacion} con sus umbrales automáticos.")
     return redirect(request.META.get('HTTP_REFERER', 'dashboard_admin'))
 
@@ -359,16 +448,30 @@ def agregar_cultivo_web(request):
 @login_required(login_url='login_web')
 @require_POST
 def eliminar_cultivo_web(request):
+    """Cierre lógico del cultivo para preservar la trazabilidad histórica."""
     if not es_administrador(request.user):
         return redirect('dashboard_admin')
 
     cultivo_id = request.POST.get('cultivo_id')
     cultivo = get_object_or_404(Cultivo, id=cultivo_id)
     nombre = cultivo.tipo_planta
-    cultivo.delete()
+    torre = cultivo.dispositivo.nombre_instalacion
 
-    messages.success(request, f"Plantación de {nombre} eliminada.")
+    cultivo.activo = False
+    cultivo.fecha_fin = timezone.localdate()
+    cultivo.save(update_fields=['activo', 'fecha_fin'])
+
+    registrar_auditoria(
+        accion='DELETE',
+        modelo='Cultivo',
+        objeto_id=cultivo.id,
+        detalle=f'Cierre lógico de plantación {nombre} en {torre} (fecha_fin={cultivo.fecha_fin})',
+        request=request,
+    )
+
+    messages.success(request, f"Plantación de {nombre} cerrada correctamente (historial conservado).")
     return redirect(request.META.get('HTTP_REFERER', 'dashboard_admin'))
+
 
 @login_required(login_url='login_web')
 def informe_gestion_web(request):
@@ -376,13 +479,11 @@ def informe_gestion_web(request):
     if not es_administrador(request.user):
         return redirect('dashboard_admin')
 
-    # KPIs de infraestructura y usuarios
     total_clientes = User.objects.filter(groups__name='CLIENTE').count()
     total_dispositivos = Dispositivo.objects.count()
     dispositivos_online = Dispositivo.objects.filter(estado_conexion=True).count()
     dispositivos_offline = total_dispositivos - dispositivos_online
 
-    # Distribución de plantaciones activas
     cultivos_por_tipo = (
         Cultivo.objects.filter(activo=True)
         .values('tipo_planta')
@@ -391,7 +492,6 @@ def informe_gestion_web(request):
     )
     total_cultivos = Cultivo.objects.filter(activo=True).count()
 
-    # Promedios globales de sensores y alertas
     total_mediciones = Medicion.objects.count()
     promedios = Medicion.objects.aggregate(
         temp=Avg('temperatura'),
@@ -402,14 +502,12 @@ def informe_gestion_web(request):
     )
     total_alertas = AlertaGenerada.objects.count()
 
-    # Gestión de incidencias / fallas
     total_fallas = InformeFalla.objects.count()
     fallas_por_asignar = InformeFalla.objects.filter(estado='POR_ASIGNAR').count()
     fallas_pendientes = InformeFalla.objects.filter(estado='PENDIENTE').count()
     fallas_resueltas = InformeFalla.objects.filter(estado='RESUELTO').count()
     tasa_resolucion = round((fallas_resueltas / total_fallas) * 100, 1) if total_fallas > 0 else 100.0
 
-    # Detalle por torre
     dispositivos_detalle = (
         Dispositivo.objects.select_related('usuario_encargado')
         .prefetch_related('cultivos')
@@ -436,6 +534,7 @@ def informe_gestion_web(request):
         'dispositivos_detalle': dispositivos_detalle,
     }
     return render(request, 'api/informe_gestion.html', contexto)
+
 
 @login_required(login_url='login_web')
 def informe_dispositivo_web(request, dispositivo_id):

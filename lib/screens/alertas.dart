@@ -37,13 +37,13 @@ class _AlertasScreenState extends State<AlertasScreen> {
   }
 
   void _mostrarModalReporteFalla() {
-    String motivoSeleccionado = 'Bomba no funciona';
+    String motivoSeleccionado = 'Fuga de agua o bomba detenida';
     final TextEditingController detalleController = TextEditingController();
     bool enviando = false;
 
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true, // Evita que el teclado tape el campo de texto
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -63,7 +63,11 @@ class _AlertasScreenState extends State<AlertasScreen> {
                 children: [
                   const Text(
                     'Reportar Falla del Dispositivo',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFFD32F2F)),
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFFD32F2F),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   const Text(
@@ -72,29 +76,32 @@ class _AlertasScreenState extends State<AlertasScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  RadioListTile<String>(
-                    title: const Text('Bomba no funciona'),
-                    value: 'Bomba no funciona',
+                  RadioGroup<String>(
                     groupValue: motivoSeleccionado,
-                    activeColor: const Color(0xFFD32F2F),
-                    onChanged: (val) => setModalState(() => motivoSeleccionado = val!),
-                  ),
-                  RadioListTile<String>(
-                    title: const Text('Sin Conexión'),
-                    value: 'Sin Conexión',
-                    groupValue: motivoSeleccionado,
-                    activeColor: const Color(0xFFD32F2F),
-                    onChanged: (val) => setModalState(() => motivoSeleccionado = val!),
-                  ),
-                  RadioListTile<String>(
-                    title: const Text('Otro'),
-                    value: 'Otro',
-                    groupValue: motivoSeleccionado,
-                    activeColor: const Color(0xFFD32F2F),
-                    onChanged: (val) => setModalState(() => motivoSeleccionado = val!),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setModalState(() => motivoSeleccionado = value);
+                      }
+                    },
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        RadioListTile<String>(
+                          title: Text('Fuga de agua o bomba detenida'),
+                          value: 'Fuga de agua o bomba detenida',
+                        ),
+                        RadioListTile<String>(
+                          title: Text('Sensor descalibrado o sin señal'),
+                          value: 'Sensor descalibrado o sin señal',
+                        ),
+                        RadioListTile<String>(
+                          title: Text('Otro'),
+                          value: 'Otro',
+                        ),
+                      ],
+                    ),
                   ),
 
-                  // Cuadro de texto condicional solo si elige "Otro"
                   if (motivoSeleccionado == 'Otro') ...[
                     const SizedBox(height: 8),
                     TextField(
@@ -102,7 +109,9 @@ class _AlertasScreenState extends State<AlertasScreen> {
                       maxLines: 3,
                       decoration: InputDecoration(
                         labelText: 'Describe qué está fallando o pasando',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ],
@@ -114,14 +123,19 @@ class _AlertasScreenState extends State<AlertasScreen> {
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFD32F2F),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       onPressed: enviando
                           ? null
                           : () async {
-                              if (motivoSeleccionado == 'Otro' && detalleController.text.trim().isEmpty) {
+                              if (motivoSeleccionado == 'Otro' &&
+                                  detalleController.text.trim().isEmpty) {
                                 ScaffoldMessenger.of(this.context).showSnackBar(
-                                  const SnackBar(content: Text('Por favor describe el problema.')),
+                                  const SnackBar(
+                                    content: Text('Por favor describe el problema.'),
+                                  ),
                                 );
                                 return;
                               }
@@ -132,9 +146,11 @@ class _AlertasScreenState extends State<AlertasScreen> {
                                 detalleController.text.trim(),
                               );
 
-                              if (!mounted) return;
-                              Navigator.pop(modalContext);
+                              if (modalContext.mounted) {
+                                Navigator.pop(modalContext);
+                              }
 
+                              if (!mounted) return;
                               ScaffoldMessenger.of(this.context).showSnackBar(
                                 SnackBar(
                                   content: Text(
@@ -142,7 +158,8 @@ class _AlertasScreenState extends State<AlertasScreen> {
                                         ? 'Reporte enviado al administrador.'
                                         : 'No se pudo enviar el reporte. Intenta nuevamente.',
                                   ),
-                                  backgroundColor: exito ? Colors.green : Colors.red,
+                                  backgroundColor:
+                                      exito ? Colors.green : Colors.red,
                                 ),
                               );
                             },
@@ -150,11 +167,18 @@ class _AlertasScreenState extends State<AlertasScreen> {
                           ? const SizedBox(
                               height: 22,
                               width: 22,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2,
+                              ),
                             )
                           : const Text(
                               'Enviar Reporte',
-                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                              ),
                             ),
                     ),
                   ),
@@ -164,16 +188,18 @@ class _AlertasScreenState extends State<AlertasScreen> {
           },
         );
       },
-    );
+    ).whenComplete(detalleController.dispose);
   }
 
-  @override
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
-        title: const Text('Centro de Alertas', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Centro de Alertas',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
         backgroundColor: const Color(0xFFD32F2F),
         elevation: 0,
         actions: [
@@ -187,7 +213,10 @@ class _AlertasScreenState extends State<AlertasScreen> {
         onPressed: _mostrarModalReporteFalla,
         backgroundColor: const Color(0xFFD32F2F),
         icon: const Icon(Icons.build_circle_outlined, color: Colors.white),
-        label: const Text('Reportar Falla', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        label: const Text(
+          'Reportar Falla',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -199,30 +228,51 @@ class _AlertasScreenState extends State<AlertasScreen> {
                       children: const [
                         SizedBox(height: 250),
                         Center(
-                          child: Text('Todo tranquilo. No hay alertas.', style: TextStyle(fontSize: 16, color: Colors.grey)),
+                          child: Text(
+                            'Todo tranquilo. No hay alertas.',
+                            style: TextStyle(fontSize: 16, color: Colors.grey),
+                          ),
                         ),
                       ],
                     )
                   : ListView.builder(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 80),
+                      padding: const EdgeInsets.only(
+                        left: 16,
+                        right: 16,
+                        top: 16,
+                        bottom: 80,
+                      ),
                       itemCount: _alertas.length,
                       itemBuilder: (context, index) {
                         final alerta = _alertas[index];
                         return Card(
                           elevation: 2,
                           margin: const EdgeInsets.only(bottom: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                           child: ListTile(
                             contentPadding: const EdgeInsets.all(16),
                             leading: CircleAvatar(
                               backgroundColor: Colors.red[50],
-                              child: const Icon(Icons.warning_amber_rounded, color: Colors.red),
+                              child: const Icon(
+                                Icons.warning_amber_rounded,
+                                color: Colors.red,
+                              ),
                             ),
-                            title: Text(alerta['mensaje'], style: const TextStyle(fontWeight: FontWeight.bold)),
+                            title: Text(
+                              alerta['mensaje'],
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
                             trailing: IconButton(
-                              icon: const Icon(Icons.check_circle_outline, color: Colors.green, size: 30),
-                              onPressed: () => _marcarComoLeida(alerta['id'], index),
+                              icon: const Icon(
+                                Icons.check_circle_outline,
+                                color: Colors.green,
+                                size: 30,
+                              ),
+                              onPressed: () =>
+                                  _marcarComoLeida(alerta['id'], index),
                             ),
                           ),
                         );

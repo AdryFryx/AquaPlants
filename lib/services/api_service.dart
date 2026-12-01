@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart';
 
 class ApiService {
   final String baseUrl = 'https://aquaplants.onrender.com/api'; //nube (https://aquaplants.onrender.com/api) || local(http://127.0.0.1:8000/api)
@@ -36,7 +37,7 @@ class ApiService {
 
       return false;
     } catch (e) {
-      print('Error de conexión: $e');
+      debugPrint('Error de conexión: $e');
       return false;
     }
   }
@@ -65,7 +66,7 @@ class ApiService {
       }
       return [];
     } catch (e) {
-      print('Error al obtener mediciones: $e');
+      debugPrint('Error al obtener mediciones: $e');
       return [];
     }
   }
@@ -95,11 +96,11 @@ class ApiService {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
 
-      print('Error al obtener configuración: ${response.statusCode}');
-      print('Respuesta: ${response.body}');
+      debugPrint('Error al obtener configuración: ${response.statusCode}');
+      debugPrint('Respuesta: ${response.body}');
       return null;
     } catch (e) {
-      print('Error al obtener configuración: $e');
+      debugPrint('Error al obtener configuración: $e');
       return null;
     }
   }
@@ -140,11 +141,11 @@ class ApiService {
         return true;
       }
 
-      print('Error del servidor: ${response.statusCode}');
-      print('Respuesta: ${response.body}');
+      debugPrint('Error del servidor: ${response.statusCode}');
+      debugPrint('Respuesta: ${response.body}');
       return false;
     } catch (e) {
-      print('Error al guardar configuración: $e');
+      debugPrint('Error al guardar configuración: $e');
       return false;
     }
   }
@@ -170,7 +171,7 @@ class ApiService {
 
       return [];
     } catch (e) {
-      print('Error al obtener alertas: $e');
+      debugPrint('Error al obtener alertas: $e');
       return [];
     }
   }
@@ -193,7 +194,7 @@ class ApiService {
 
       return response.statusCode == 200;
     } catch (e) {
-      print('Error al resolver alerta: $e');
+      debugPrint('Error al resolver alerta: $e');
       return false;
     }
   }
@@ -218,7 +219,7 @@ class ApiService {
 
       return response.statusCode == 201;
     } catch (e) {
-      print('Error al reportar falla: $e');
+      debugPrint('Error al reportar falla: $e');
       return false;
     }
   }
@@ -239,7 +240,7 @@ class ApiService {
       }
       return [];
     } catch (e) {
-      print('Error al cargar cultivos: $e');
+      debugPrint('Error al cargar cultivos: $e');
       return [];
     }
   }
