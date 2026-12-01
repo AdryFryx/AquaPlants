@@ -10,6 +10,8 @@ from rest_framework.response import Response
 
 from ..models import Dispositivo, Medicion, ReglaUmbral, AlertaGenerada, InformeFalla, Cultivo
 from ..serializers import DispositivoSerializer, MedicionSerializer, RegistroSerializer
+from ..services.alertas import procesar_medicion_y_alertas
+from ..services.auditoria import registrar_auditoria
 
 
 class DispositivoViewSet(viewsets.ModelViewSet):
@@ -53,31 +55,10 @@ class MedicionViewSet(viewsets.ModelViewSet):
             return queryset.order_by('-timestamp')[:20]
 
         return queryset.order_by('-timestamp')
-    
+
     def perform_create(self, serializer):
         medicion = serializer.save()
-        try:
-            cultivos = medicion.dispositivo.cultivos.filter(activo=True).prefetch_related('reglas')
-            variables = {
-                'TEMP': ('temperatura', 'Temperatura', '°C'),
-                'PH': ('ph', 'pH', ''),
-                'AGUA': ('nivel_agua', 'Nivel de agua', '%'),
-                'NUT_A': ('nutriente_a', 'Nutriente A', ' ml/L'),
-                'NUT_B': ('nutriente_b', 'Nutriente B', ' ml/L'),
-            }
-            for cultivo in cultivos:
-                for variable, (campo, nombre, unidad) in variables.items():
-                    valor = getattr(medicion, campo)
-                    if valor is None:
-                        continue
-                    regla = cultivo.reglas.filter(variable=variable).first()
-                    if regla and (valor < regla.rango_minimo or valor > regla.rango_maximo):
-                        AlertaGenerada.objects.create(
-                            medicion=medicion,
-                            mensaje=f'ALERTA ({cultivo.tipo_planta}): {nombre} fuera de rango ({valor}{unidad}). Ideal: {regla.rango_minimo}-{regla.rango_maximo}{unidad}.'
-                        )
-        except Exception as e:
-            print(f'Error en el motor de alertas: {e}')
+        procesar_medicion_y_alertas(medicion)
 
 
 @api_view(['POST'])
@@ -86,6 +67,14 @@ def registrar_usuario(request):
     serializer = RegistroSerializer(data=request.data)
     if serializer.is_valid():
         usuario = serializer.save()
+        registrar_auditoria(
+            accion='CREATE',
+            modelo='User',
+            objeto_id=usuario.id,
+            detalle=f'Registro de nuevo cliente @{usuario.username}',
+            usuario=usuario,
+            request=request,
+        )
         return Response({
             'mensaje': 'Cuenta creada exitosamente.',
             'usuario': {
@@ -122,6 +111,8 @@ def actualizar_configuracion(request):
                 'usuario_nombre': f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username,
                 'torre_nombre': dispositivo.nombre_instalacion,
                 'tipo_planta': cultivo.tipo_planta,
+                'esta_en_linea': dispositivo.esta_en_linea,
+                'ultima_comunicacion': dispositivo.ultima_comunicacion,
                 'reglas': reglas
             })
 
@@ -136,6 +127,8 @@ def actualizar_configuracion(request):
             'TEMP': ('temp_min', 'temp_max'),
             'PH': ('ph_min', 'ph_max'),
             'AGUA': ('agua_min', 'agua_max'),
+            'NUT_A': ('nut_a_min', 'nut_a_max'),
+            'NUT_B': ('nut_b_min', 'nut_b_max'),
         }
 
         reglas = {}
@@ -174,6 +167,14 @@ def actualizar_configuracion(request):
                     defaults=valores
                 )
 
+        registrar_auditoria(
+            accion='CONFIG',
+            modelo='Cultivo',
+            objeto_id=cultivo.id,
+            detalle=f'Actualización de {cultivo.tipo_planta}. Variables: {list(reglas.keys())}',
+            request=request,
+        )
+
         return Response({
             'mensaje': 'Configuración guardada exitosamente.',
             'tipo_planta': cultivo.tipo_planta,
@@ -195,25 +196,60 @@ def gestionar_alertas(request):
         alertas_queryset = AlertaGenerada.objects.filter(medicion__dispositivo__usuario_encargado=usuario)
 
     if request.method == 'GET':
-        alertas = alertas_queryset.select_related('medicion', 'medicion__dispositivo').order_by('-id')[:15]
-        data = [{'id': alerta.id, 'mensaje': alerta.mensaje} for alerta in alertas]
+        incluir_resueltas = request.query_params.get('incluir_resueltas', '').lower() == 'true'
+        if not incluir_resueltas:
+            alertas_queryset = alertas_queryset.filter(resuelta=False)
+
+        alertas = alertas_queryset.select_related(
+            'medicion', 'medicion__dispositivo', 'cultivo', 'resuelta_por'
+        ).order_by('-fecha_alerta')[:25]
+
+        data = [
+            {
+                'id': alerta.id,
+                'mensaje': alerta.mensaje,
+                'variable': alerta.variable,
+                'resuelta': alerta.resuelta,
+                'fecha_alerta': alerta.fecha_alerta,
+                'fecha_resolucion': alerta.fecha_resolucion,
+                'resuelta_por': alerta.resuelta_por.username if alerta.resuelta_por else None,
+            }
+            for alerta in alertas
+        ]
         return Response(data)
 
     alerta_id = request.data.get('id')
     if alerta_id is None:
         return Response({'error': 'Debes proporcionar el ID de la alerta.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    eliminadas, _ = alertas_queryset.filter(id=alerta_id).delete()
-    if eliminadas == 0:
-        return Response({'error': 'No se encontró la alerta.'}, status=status.HTTP_404_NOT_FOUND)
+    alerta = alertas_queryset.filter(id=alerta_id, resuelta=False).first()
+    if alerta is None:
+        return Response({'error': 'No se encontró la alerta activa.'}, status=status.HTTP_404_NOT_FOUND)
 
-    return Response({'mensaje': 'Alerta resuelta exitosamente.'})
+    alerta.resuelta = True
+    alerta.fecha_resolucion = timezone.now()
+    alerta.resuelta_por = usuario
+    alerta.save(update_fields=['resuelta', 'fecha_resolucion', 'resuelta_por'])
+
+    registrar_auditoria(
+        accion='ALERTA_RESUELTA',
+        modelo='AlertaGenerada',
+        objeto_id=alerta.id,
+        detalle=f'Alerta resuelta: {alerta.mensaje}',
+        request=request,
+    )
+
+    return Response({
+        'mensaje': 'Alerta resuelta exitosamente.',
+        'id': alerta.id,
+        'fecha_resolucion': alerta.fecha_resolucion,
+    })
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def reportar_falla_cliente(request):
-    """NUEVO: Permite al cliente reportar una falla desde la app móvil hacia el Admin."""
+    """Permite al cliente reportar una falla desde la app móvil hacia el Admin."""
     dispositivo = request.user.dispositivos.first()
     if dispositivo is None:
         return Response({'error': 'No tienes un dispositivo asociado.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -231,14 +267,23 @@ def reportar_falla_cliente(request):
     else:
         texto_reporte = motivo
 
-    InformeFalla.objects.create(
+    informe = InformeFalla.objects.create(
         dispositivo=dispositivo,
         reporte_cliente=texto_reporte,
         descripcion='',
         estado='POR_ASIGNAR'
     )
 
+    registrar_auditoria(
+        accion='CREATE',
+        modelo='InformeFalla',
+        objeto_id=informe.id,
+        detalle=f'Reporte de falla cliente en {dispositivo.nombre_instalacion}: {texto_reporte}',
+        request=request,
+    )
+
     return Response({'mensaje': 'Reporte enviado al administrador correctamente.'}, status=status.HTTP_201_CREATED)
+
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -261,6 +306,7 @@ def mis_cultivos(request):
             'semanas_ciclo': c.semanas_ciclo,
             'dispositivo_id': c.dispositivo.id,
             'dispositivo_nombre': c.dispositivo.nombre_instalacion,
+            'esta_en_linea': c.dispositivo.esta_en_linea,
             'reglas': reglas,
         })
 

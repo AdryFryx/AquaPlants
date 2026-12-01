@@ -1,3 +1,4 @@
+import re
 from django.contrib.auth.models import User, Group
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
@@ -6,8 +7,12 @@ from rest_framework import serializers
 
 from .models import Dispositivo, Medicion
 
+MAC_REGEX = re.compile(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$')
+
 
 class DispositivoSerializer(serializers.ModelSerializer):
+    esta_en_linea = serializers.ReadOnlyField()
+
     class Meta:
         model = Dispositivo
         fields = '__all__'
@@ -17,6 +22,32 @@ class MedicionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Medicion
         fields = '__all__'
+
+
+class TelemetriaIoTSerializer(serializers.Serializer):
+    mac_address = serializers.CharField(max_length=17)
+    temperatura = serializers.FloatField(min_value=-10.0, max_value=60.0)
+    nivel_agua = serializers.FloatField(min_value=0.0, max_value=100.0)
+    ph = serializers.FloatField(min_value=0.0, max_value=14.0)
+    nutriente_a = serializers.FloatField(min_value=0.0, max_value=20.0)
+    nutriente_b = serializers.FloatField(min_value=0.0, max_value=20.0)
+    idempotency_key = serializers.CharField(
+        max_length=64, required=False, allow_blank=True, allow_null=True
+    )
+
+    def validate_mac_address(self, value):
+        mac = value.strip().upper()
+        if not MAC_REGEX.match(mac):
+            raise serializers.ValidationError(
+                'Formato de MAC inválido. Debe ser XX:XX:XX:XX:XX:XX.'
+            )
+        return mac
+
+    def validate_idempotency_key(self, value):
+        if value is None:
+            return None
+        limpia = value.strip()
+        return limpia or None
 
 
 class RegistroSerializer(serializers.ModelSerializer):

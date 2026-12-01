@@ -117,7 +117,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         });
       }
     } catch (e) {
-      print("Error silencioso al cargar: $e");
+      debugPrint("Error silencioso al cargar: $e");
     } finally {
       _isFetching = false;
     }
