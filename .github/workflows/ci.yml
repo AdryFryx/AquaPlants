@@ -1,0 +1,41 @@
+name: AquaPlants CI - Tests y Seguridad
+
+on:
+  push:
+    branches: [ main, "feat/**" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install coverage bandit
+
+      - name: Verificar configuración de Django
+        env:
+          IOT_API_KEY: "test_ci_key_2026"
+        run: python manage.py check
+
+      - name: Ejecutar suite de pruebas con cobertura
+        env:
+          IOT_API_KEY: "test_ci_key_2026"
+        run: |
+          coverage run --source='api' manage.py test api -v 2
+          coverage report -m
+
+      - name: Análisis estático de seguridad (Bandit)
+        run: bandit -r api/ -ll -ii --exclude api/tests.py,api/migrations
