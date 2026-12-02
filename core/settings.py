@@ -80,6 +80,8 @@ WSGI_APPLICATION = 'core.wsgi.application'
 
 DATABASES = {
     'default': {
+        'CONN_MAX_AGE': 60,
+        'CONN_HEALTH_CHECKS': True,
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': 'postgres',
         'USER': 'postgres.gnjeptkjaonihagbbxxj',
