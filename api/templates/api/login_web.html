@@ -39,6 +39,11 @@
                                 <label class="form-label">Contraseña</label>
                                 <input type="password" name="password" class="form-control" required>
                             </div>
+                            <div class="text-center mt-3">
+                                <a href="{% url 'password_reset' %}" class="text-decoration-none small">
+                                    ¿Olvidaste tu contraseña? Restablecer aquí
+                                </a>
+                            </div>
                             <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">Iniciar Sesión</button>
                         </form>
                     </div>
