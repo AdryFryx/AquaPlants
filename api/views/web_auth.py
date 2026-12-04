@@ -1,6 +1,10 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
 from django.contrib import messages
+from django.contrib.auth.forms import PasswordResetForm
+from django.conf import settings
+from django.http import JsonResponse
+from django.views.decorators.http import require_POST
 
 from ..permissions import es_administrador, es_supervisor
 from ..services.auditoria import registrar_auditoria
@@ -60,6 +64,32 @@ def login_web(request):
                 messages.error(request, 'Usuario o contraseña incorrectos.')
 
     return render(request, 'api/login_web.html')
+
+
+@require_POST
+def solicitar_reset_password(request):
+    """
+    Endpoint AJAX usado por el modal "¿Olvidaste tu contraseña?" del login web.
+    Envía el correo de restablecimiento con el flujo seguro de Django (token de un solo uso).
+    Siempre responde con un mensaje genérico para no revelar si el correo existe.
+    """
+    form = PasswordResetForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse(
+            {'ok': False, 'error': 'Ingresa un correo electrónico válido.'},
+            status=400,
+        )
+
+    form.save(
+        request=request,
+        use_https=request.is_secure(),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+    )
+
+    return JsonResponse({
+        'ok': True,
+        'mensaje': 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.',
+    })
 
 
 def logout_web(request):

@@ -10,7 +10,17 @@
         body { background-color: #f4f7f6; height: 100vh; display: flex; align-items: center; }
         .login-card { border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); border: none; }
         .btn-primary { background-color: #00BFA5; border: none; }
-        .btn-primary:hover { background-color: #009688; }
+        .btn-primary:hover, .btn-primary:disabled { background-color: #009688; }
+        .link-reset { color: #00897B; text-decoration: none; }
+        .link-reset:hover { color: #004D40; text-decoration: underline; }
+        .reset-modal { border-radius: 15px; border: none; box-shadow: 0 8px 30px rgba(0,0,0,0.15); }
+        .reset-icono {
+            width: 64px; height: 64px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 28px; background-color: #E0F2F1; color: #00897B;
+        }
+        .reset-icono-ok { background-color: #00BFA5; color: #fff; font-weight: bold; }
+        #resetEmail:focus { border-color: #00BFA5; box-shadow: 0 0 0 .2rem rgba(0,191,165,.25); }
     </style>
 </head>
 <body>
@@ -39,17 +49,147 @@
                                 <label class="form-label">Contraseña</label>
                                 <input type="password" name="password" class="form-control" required>
                             </div>
+                            <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">Iniciar Sesión</button>
                             <div class="text-center mt-3">
-                                <a href="{% url 'password_reset' %}" class="text-decoration-none small">
+                                <a href="#" class="link-reset small" data-bs-toggle="modal" data-bs-target="#modalResetPassword">
                                     ¿Olvidaste tu contraseña? Restablecer aquí
                                 </a>
                             </div>
-                            <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">Iniciar Sesión</button>
                         </form>
                     </div>
                 </div>
             </div>
         </div>
     </div>
+
+    <!-- ===================================================== -->
+    <!-- MODAL: RESTABLECER CONTRASEÑA                          -->
+    <!-- ===================================================== -->
+    <div class="modal fade" id="modalResetPassword" tabindex="-1" aria-labelledby="modalResetPasswordLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content reset-modal">
+                <div class="modal-header border-0 pb-0">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body px-4 pb-4 pt-0">
+                    <!-- Paso 1: formulario -->
+                    <div id="resetPasoFormulario">
+                        <div class="text-center mb-3">
+                            <div class="reset-icono mx-auto mb-3">&#128274;</div>
+                            <h4 class="fw-bold" id="modalResetPasswordLabel" style="color: #004D40;">Restablecer contraseña</h4>
+                            <p class="text-muted small mb-0">
+                                Ingresa el correo electrónico asociado a tu cuenta y te enviaremos un enlace para crear una nueva contraseña.
+                            </p>
+                        </div>
+
+                        <div id="resetError" class="alert alert-danger py-2 small d-none" role="alert"></div>
+
+                        <form id="formResetPassword" novalidate>
+                            {% csrf_token %}
+                            <div class="mb-3">
+                                <label for="resetEmail" class="form-label fw-bold">Correo Electrónico</label>
+                                <input type="email" id="resetEmail" name="email" class="form-control" placeholder="ejemplo@correo.com" required autocomplete="email">
+                                <div class="invalid-feedback">Ingresa un correo electrónico válido.</div>
+                            </div>
+                            <button type="submit" id="btnEnviarReset" class="btn btn-primary w-100 py-2 fw-bold">
+                                <span class="spinner-border spinner-border-sm me-2 d-none" id="resetSpinner" role="status" aria-hidden="true"></span>
+                                <span id="resetBtnTexto">Enviar enlace</span>
+                            </button>
+                            <button type="button" class="btn btn-link w-100 mt-2 text-muted text-decoration-none small" data-bs-dismiss="modal">
+                                Volver al inicio de sesión
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Paso 2: confirmación -->
+                    <div id="resetPasoExito" class="text-center d-none">
+                        <div class="reset-icono reset-icono-ok mx-auto mb-3">&#10003;</div>
+                        <h4 class="fw-bold" style="color: #004D40;">Revisa tu correo</h4>
+                        <p class="text-muted small" id="resetMensajeExito"></p>
+                        <p class="text-muted small">Si no lo ves en unos minutos, revisa tu carpeta de spam.</p>
+                        <button type="button" class="btn btn-primary w-100 py-2 fw-bold" data-bs-dismiss="modal">Entendido</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (function () {
+            const modal = document.getElementById('modalResetPassword');
+            const form = document.getElementById('formResetPassword');
+            const email = document.getElementById('resetEmail');
+            const error = document.getElementById('resetError');
+            const btn = document.getElementById('btnEnviarReset');
+            const spinner = document.getElementById('resetSpinner');
+            const btnTexto = document.getElementById('resetBtnTexto');
+            const pasoForm = document.getElementById('resetPasoFormulario');
+            const pasoExito = document.getElementById('resetPasoExito');
+            const mensajeExito = document.getElementById('resetMensajeExito');
+
+            function setCargando(cargando) {
+                btn.disabled = cargando;
+                spinner.classList.toggle('d-none', !cargando);
+                btnTexto.textContent = cargando ? 'Enviando...' : 'Enviar enlace';
+            }
+
+            function mostrarError(texto) {
+                error.textContent = texto;
+                error.classList.remove('d-none');
+            }
+
+            // Al abrir: precargar el correo si el usuario ya lo escribió en el login
+            modal.addEventListener('show.bs.modal', function () {
+                const usuarioLogin = document.querySelector('input[name="username"]').value.trim();
+                if (usuarioLogin.includes('@')) email.value = usuarioLogin;
+            });
+            modal.addEventListener('shown.bs.modal', function () { email.focus(); });
+
+            // Al cerrar: reiniciar el modal a su estado inicial
+            modal.addEventListener('hidden.bs.modal', function () {
+                form.reset();
+                email.classList.remove('is-invalid');
+                error.classList.add('d-none');
+                pasoForm.classList.remove('d-none');
+                pasoExito.classList.add('d-none');
+                setCargando(false);
+            });
+
+            form.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                error.classList.add('d-none');
+
+                if (!email.checkValidity()) {
+                    email.classList.add('is-invalid');
+                    return;
+                }
+                email.classList.remove('is-invalid');
+                setCargando(true);
+
+                try {
+                    const resp = await fetch("{% url 'solicitar_reset_password' %}", {
+                        method: 'POST',
+                        body: new FormData(form),
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin',
+                    });
+                    const data = await resp.json().catch(() => ({}));
+
+                    if (resp.ok && data.ok) {
+                        mensajeExito.textContent = data.mensaje;
+                        pasoForm.classList.add('d-none');
+                        pasoExito.classList.remove('d-none');
+                    } else {
+                        mostrarError(data.error || 'No se pudo procesar la solicitud. Intenta nuevamente.');
+                    }
+                } catch (err) {
+                    mostrarError('Error de conexión. Verifica tu red e intenta nuevamente.');
+                } finally {
+                    setCargando(false);
+                }
+            });
+        })();
+    </script>
 </body>
 </html>

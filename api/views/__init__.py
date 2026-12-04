@@ -9,7 +9,7 @@ from .api_mobile import (
     mis_cultivos,
     LoginJWTView,
 )
-from .web_auth import login_web, logout_web
+from .web_auth import login_web, logout_web, solicitar_reset_password
 from .web_supervisor import resolver_informe
 from .web_admin import (
     dashboard_admin,

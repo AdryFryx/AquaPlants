@@ -70,6 +70,7 @@ urlpatterns = [
     # =================================================
     # RECUPERACIÓN SEGURA DE CONTRASEÑAS
     # =================================================
+    path('password-reset/solicitar/', views.solicitar_reset_password, name='solicitar_reset_password'),
     path('password-reset/', auth_views.PasswordResetView.as_view(), name='password_reset'),
     path('password-reset/done/', auth_views.PasswordResetDoneView.as_view(), name='password_reset_done'),
     path('reset/<uidb64>/<token>/', auth_views.PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
