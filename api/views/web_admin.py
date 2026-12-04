@@ -24,12 +24,37 @@ def dashboard_admin(request):
 
     if es_administrador(usuario_actual):
         clientes = User.objects.filter(groups__name='CLIENTE').select_related('perfil')
-        dispositivos = Dispositivo.objects.all().select_related('usuario_encargado')
+        dispositivos = list(Dispositivo.objects.all().select_related('usuario_encargado'))
         supervisores = User.objects.filter(groups__name='SUPERVISOR')
         administradores = User.objects.filter(is_superuser=True)
         reportes_por_asignar = InformeFalla.objects.filter(
             estado='POR_ASIGNAR'
         ).select_related('dispositivo', 'dispositivo__usuario_encargado').order_by('-fecha_creacion')
+
+        # KPIs Generales del Dashboard
+        total_dispositivos = len(dispositivos)
+        dispositivos_online = sum(1 for d in dispositivos if d.esta_en_linea)
+        dispositivos_offline = total_dispositivos - dispositivos_online
+
+        cultivos_activos_qs = Cultivo.objects.filter(activo=True)
+        total_cultivos_activos = cultivos_activos_qs.count()
+        cultivos_por_tipo = list(
+            cultivos_activos_qs.values('tipo_planta')
+            .annotate(total=Count('id'))
+            .order_by('-total')
+        )
+
+        alertas_activas = AlertaGenerada.objects.filter(resuelta=False).count()
+        alertas_resueltas = AlertaGenerada.objects.filter(resuelta=True).count()
+        tickets_pendientes = InformeFalla.objects.filter(estado='PENDIENTE').count()
+        tickets_resueltos = InformeFalla.objects.filter(estado='RESUELTO').count()
+
+        graficos_admin = {
+            'cultivos_labels': [c['tipo_planta'] for c in cultivos_por_tipo],
+            'cultivos_data': [c['total'] for c in cultivos_por_tipo],
+            'tickets_data': [reportes_por_asignar.count(), tickets_pendientes, tickets_resueltos],
+            'alertas_data': [alertas_activas, alertas_resueltas],
+        }
 
         contexto = {
             'rol': 'Administrador',
@@ -39,6 +64,13 @@ def dashboard_admin(request):
             'administradores': administradores,
             'reportes_por_asignar': reportes_por_asignar,
             'plantas_disponibles': list(PLANTACIONES_PRESETS.keys()),
+            'kpi_total_dispositivos': total_dispositivos,
+            'kpi_online': dispositivos_online,
+            'kpi_offline': dispositivos_offline,
+            'kpi_cultivos_activos': total_cultivos_activos,
+            'kpi_alertas_activas': alertas_activas,
+            'kpi_alertas_resueltas': alertas_resueltas,
+            'graficos_admin_json': json.dumps(graficos_admin),
         }
         return render(request, 'api/dashboard_admin.html', contexto)
 

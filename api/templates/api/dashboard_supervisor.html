@@ -27,6 +27,77 @@
 
     <!-- Contenido principal -->
     <div class="container mt-4">
+        {% if messages %}
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- KPIs del Supervisor -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm border-start border-warning border-4">
+                    <div class="card-body">
+                        <small class="text-muted fw-bold">TICKETS PENDIENTES</small>
+                        <h2 class="fw-bold text-warning mb-0">{{ total_pendientes }}</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm border-start border-success border-4">
+                    <div class="card-body">
+                        <small class="text-muted fw-bold">TICKETS RESUELTOS</small>
+                        <h2 class="fw-bold text-success mb-0">{{ total_resueltos }}</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm border-start border-info border-4">
+                    <div class="card-body">
+                        <small class="text-muted fw-bold">TIEMPO PROM. RESOLUCIÓN</small>
+                        <h2 class="fw-bold text-info mb-0">{{ tiempo_promedio_hrs }} h</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm border-start border-danger border-4">
+                    <div class="card-body">
+                        <small class="text-muted fw-bold">ALERTAS ACTIVAS</small>
+                        <h2 class="fw-bold text-danger mb-0">{{ alertas_activas|length }}</h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filtro de rango para gráficos -->
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <span class="text-muted small"><i class="bi bi-funnel"></i> Rango de datos para gráficos de análisis:</span>
+            <div class="btn-group btn-group-sm">
+                <a href="{% url 'dashboard_admin' %}" class="btn {% if not dias_filtro %}btn-success{% else %}btn-outline-success{% endif %}">Últimas 15</a>
+                <a href="?dias=1" class="btn {% if dias_filtro == '1' %}btn-success{% else %}btn-outline-success{% endif %}">24h</a>
+                <a href="?dias=7" class="btn {% if dias_filtro == '7' %}btn-success{% else %}btn-outline-success{% endif %}">7 días</a>
+                <a href="?dias=30" class="btn {% if dias_filtro == '30' %}btn-success{% else %}btn-outline-success{% endif %}">30 días</a>
+            </div>
+        </div>
+
+        {% if alertas_activas %}
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-danger text-white fw-bold">
+                <i class="bi bi-exclamation-octagon"></i> Alertas Activas en tus Dispositivos Asignados
+            </div>
+            <ul class="list-group list-group-flush">
+                {% for a in alertas_activas %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span><strong>{{ a.medicion.dispositivo.nombre_instalacion }}</strong> — {{ a.mensaje }}</span>
+                    <small class="text-muted">{{ a.fecha_alerta|date:"d/m H:i" }}</small>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
         <h3 class="mb-4 text-warning"><i class="bi bi-tools"></i> Mis Tickets de Mantenimiento</h3>
         
         <!-- Tickets Pendientes -->
