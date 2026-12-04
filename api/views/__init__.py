@@ -28,4 +28,5 @@ from .web_admin import (
     eliminar_cultivo_web,
     informe_gestion_web,
     informe_dispositivo_web,
+    actualizar_seguridad_web
 )

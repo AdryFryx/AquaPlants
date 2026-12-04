@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 from django.db.models import Count, Avg
 from django.utils import timezone
 
-from ..models import Dispositivo, Medicion, InformeFalla, Cultivo, AlertaGenerada
+from ..models import Dispositivo, Medicion, InformeFalla, Cultivo, AlertaGenerada, ConfiguracionSeguridad 
 from ..permissions import es_administrador, es_supervisor
 from ..services.auditoria import registrar_auditoria
 from .web_supervisor import render_dashboard_supervisor
@@ -88,6 +88,7 @@ def dashboard_admin(request):
             'kpi_alertas_resueltas': alertas_resueltas,
             'graficos_admin_json': json.dumps(graficos_admin),
             'cultivos_cosecha': cultivos_cosecha,
+            'config_seguridad': ConfiguracionSeguridad.obtener(),
         }
         return render(request, 'api/dashboard_admin.html', contexto)
 
@@ -633,3 +634,35 @@ def informe_dispositivo_web(request, dispositivo_id):
         'fallas_resueltas': fallas_resueltas,
     }
     return render(request, 'api/informe_dispositivo.html', contexto)
+
+@login_required(login_url='login_web')
+def actualizar_seguridad_web(request):
+    if not es_administrador(request.user):
+        messages.error(request, 'No tienes permisos para modificar la seguridad.')
+        return redirect('dashboard_admin')
+
+    if request.method == 'POST':
+        try:
+            max_intentos = int(request.POST.get('max_intentos_fallidos', 5))
+            minutos = int(request.POST.get('minutos_bloqueo', 15))
+            if max_intentos < 1 or minutos < 1:
+                raise ValueError
+            config = ConfiguracionSeguridad.obtener()
+            config.max_intentos_fallidos = max_intentos
+            config.minutos_bloqueo = minutos
+            config.save()
+            registrar_auditoria(
+                accion='CONFIG',
+                modelo='ConfiguracionSeguridad',
+                objeto_id=config.id,
+                detalle=f'Política de bloqueo actualizada: {max_intentos} intentos / {minutos} min',
+                request=request,
+            )
+            messages.success(
+                request,
+                f'Seguridad actualizada: máx. {max_intentos} intentos fallidos y {minutos} min de bloqueo (Web y App).',
+            )
+        except (ValueError, TypeError):
+            messages.error(request, 'Ingresa valores numéricos válidos mayores o iguales a 1.')
+
+    return redirect('dashboard_admin')

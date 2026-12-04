@@ -7,222 +7,296 @@
     <title>Panel Administrador - AquaPlants</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        .layout-wrapper { display: flex; min-height: 100vh; }
+        .sidebar {
+            width: 240px;
+            background-color: #004D40;
+            color: #fff;
+            transition: width 0.25s ease;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+        }
+        .sidebar.collapsed { width: 72px; }
+        .sidebar .nav-link {
+            color: rgba(255,255,255,0.85);
+            border-radius: 8px;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+        .sidebar .nav-link:hover, .sidebar .nav-link.active {
+            background-color: #00695C;
+            color: #fff;
+        }
+        .sidebar.collapsed .sidebar-text { display: none; }
+        .sidebar.collapsed .sidebar-header { justify-content: center !important; }
+        .main-content { flex-grow: 1; min-width: 0; }
+    </style>
 </head>
 <body class="bg-light">
-    
-    <!-- Barra de navegación -->
-    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background-color: #004D40;">
-        <div class="container-fluid">
-            <a class="navbar-brand fw-bold d-flex align-items-center" href="#">
-                <!-- AQUÍ VA EL LOGO -->
-                <img src="{% static 'img/logo.png' %}" alt="Logo AquaPlants" height="35" class="me-2 rounded">
-                Panel de {{ rol }}
-            </a>
-            <div class="d-flex text-white align-items-center gap-2">
-                <span class="me-2"><i class="bi bi-person-circle"></i> {{ request.user.username }}</span>
-                <a href="{% url 'informe_gestion_web' %}" class="btn btn-sm btn-outline-light">
-                    <i class="bi bi-file-earmark-bar-graph"></i> Informe de Gestión
+    <div class="layout-wrapper">
+        <!-- Barra Lateral Colapsable -->
+        <aside id="sidebarAdmin" class="sidebar p-3 shadow">
+            <div class="sidebar-header d-flex align-items-center justify-content-between mb-4">
+                <a href="#resumen" class="d-flex align-items-center text-white text-decoration-none fw-bold">
+                    <img src="{% static 'img/logo.png' %}" alt="Logo AquaPlants" height="32" class="rounded me-2">
+                    <span class="sidebar-text">AquaPlants</span>
                 </a>
-                <a href="{% url 'logout_web' %}" class="btn btn-sm btn-outline-light">Cerrar Sesión</a>
+                <button id="btnToggleSidebar" class="btn btn-sm btn-outline-light border-0" title="Expandir / Contraer">
+                    <i class="bi bi-list fs-5"></i>
+                </button>
             </div>
-        </div>
-    </nav>
 
-    <!-- Contenido principal -->
-    <div class="container mt-4">
-        {% if messages %}
-            {% for message in messages %}
-            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
-                {{ message }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-            {% endfor %}
-        {% endif %}
+            <ul class="nav flex-column gap-1 mb-auto">
+                <li class="nav-item">
+                    <a href="#resumen" class="nav-link active">
+                        <i class="bi bi-speedometer2 fs-5"></i>
+                        <span class="sidebar-text">Resumen y KPIs</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="#dispositivos" class="nav-link">
+                        <i class="bi bi-cpu fs-5"></i>
+                        <span class="sidebar-text">Dispositivos</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="#usuarios" class="nav-link">
+                        <i class="bi bi-people fs-5"></i>
+                        <span class="sidebar-text">Usuarios</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{% url 'informe_gestion_web' %}" class="nav-link">
+                        <i class="bi bi-file-earmark-bar-graph fs-5"></i>
+                        <span class="sidebar-text">Informe de Gestión</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <button type="button" class="nav-link w-100 text-start border-0 bg-transparent" data-bs-toggle="modal" data-bs-target="#modalSeguridad">
+                        <i class="bi bi-shield-lock fs-5 text-warning"></i>
+                        <span class="sidebar-text">Seguridad (Bloqueo)</span>
+                    </button>
+                </li>
+            </ul>
 
-        <!-- KPIs Generales del Sistema -->
-        <div class="row g-3 mb-4">
-            <div class="col-md-3">
-                <div class="card border-0 shadow-sm border-start border-success border-4">
-                    <div class="card-body">
-                        <small class="text-muted fw-bold">DISPOSITIVOS TOTALES</small>
-                        <h2 class="fw-bold text-success mb-1">{{ kpi_total_dispositivos }}</h2>
-                        <small class="text-success fw-semibold">{{ kpi_online }} en línea</small> ·
-                        <small class="text-danger fw-semibold">{{ kpi_offline }} offline</small>
-                    </div>
-                </div>
+            <hr class="border-light opacity-25">
+            <div class="d-flex flex-column gap-2">
+                <small class="text-white-50 px-2 sidebar-text">
+                    <i class="bi bi-person-circle me-1"></i> {{ request.user.username }} ({{ rol }})
+                </small>
+                <a href="{% url 'logout_web' %}" class="nav-link text-danger bg-white bg-opacity-10">
+                    <i class="bi bi-box-arrow-left fs-5"></i>
+                    <span class="sidebar-text">Cerrar Sesión</span>
+                </a>
             </div>
-            <div class="col-md-3">
-                <div class="card border-0 shadow-sm border-start border-primary border-4">
-                    <div class="card-body">
-                        <small class="text-muted fw-bold">CULTIVOS ACTIVOS</small>
-                        <h2 class="fw-bold text-primary mb-1">{{ kpi_cultivos_activos }}</h2>
-                        <small class="text-muted">En monitoreo continuo</small>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="card border-0 shadow-sm border-start border-danger border-4">
-                    <div class="card-body">
-                        <small class="text-muted fw-bold">ALERTAS DEL SISTEMA</small>
-                        <h2 class="fw-bold text-danger mb-1">{{ kpi_alertas_activas }}</h2>
-                        <small class="text-muted">Activas · {{ kpi_alertas_resueltas }} resueltas</small>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-3">
-                <div class="card border-0 shadow-sm border-start border-warning border-4">
-                    <div class="card-body">
-                        <small class="text-muted fw-bold">REPORTES POR ASIGNAR</small>
-                        <h2 class="fw-bold text-warning mb-1">{{ reportes_por_asignar|length }}</h2>
-                        <small class="text-muted">Pendientes de derivación</small>
-                    </div>
-                </div>
-            </div>
-        </div>
+        </aside>
 
-        <!-- Gráficos Estadísticos Generales -->
-        <div class="row g-3 mb-4">
-            <div class="col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-header bg-white fw-bold text-success">
-                        <i class="bi bi-pie-chart"></i> Distribución de Cultivos Activos
-                    </div>
-                    <div class="card-body" style="height: 240px;">
-                        <canvas id="chartCultivosAdmin"></canvas>
-                    </div>
+        <!-- Contenido Principal -->
+        <main class="main-content p-4" id="resumen">
+            {% if messages %}
+                {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
-            </div>
-            <div class="col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-header bg-white fw-bold text-primary">
-                        <i class="bi bi-bar-chart"></i> Estado de Tickets de Soporte
-                    </div>
-                    <div class="card-body" style="height: 240px;">
-                        <canvas id="chartTicketsAdmin"></canvas>
-                    </div>
-                </div>
-            </div>
-        </div>
+                {% endfor %}
+            {% endif %}
 
-        <!-- Gráfico por Sector (Problemas de Agua) + Alertas de Cosecha -->
-        <div class="row g-3 mb-5">
-            <div class="col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-header bg-white fw-bold text-info">
-                        <i class="bi bi-droplet-half"></i> Problemas de Agua por Sector / Instalación
+            <!-- KPIs Generales del Sistema -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm border-start border-success border-4">
+                        <div class="card-body">
+                            <small class="text-muted fw-bold">DISPOSITIVOS TOTALES</small>
+                            <h2 class="fw-bold text-success mb-1">{{ kpi_total_dispositivos }}</h2>
+                            <small class="text-success fw-semibold">{{ kpi_online }} en línea</small> ·
+                            <small class="text-danger fw-semibold">{{ kpi_offline }} offline</small>
+                        </div>
                     </div>
-                    <div class="card-body" style="height: 240px;">
-                        <canvas id="chartAguaSector"></canvas>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm border-start border-primary border-4">
+                        <div class="card-body">
+                            <small class="text-muted fw-bold">CULTIVOS ACTIVOS</small>
+                            <h2 class="fw-bold text-primary mb-1">{{ kpi_cultivos_activos }}</h2>
+                            <small class="text-muted">En monitoreo continuo</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm border-start border-danger border-4">
+                        <div class="card-body">
+                            <small class="text-muted fw-bold">ALERTAS DEL SISTEMA</small>
+                            <h2 class="fw-bold text-danger mb-1">{{ kpi_alertas_activas }}</h2>
+                            <small class="text-muted">Activas · {{ kpi_alertas_resueltas }} resueltas</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm border-start border-warning border-4">
+                        <div class="card-body">
+                            <small class="text-muted fw-bold">REPORTES POR ASIGNAR</small>
+                            <h2 class="fw-bold text-warning mb-1">{{ reportes_por_asignar|length }}</h2>
+                            <small class="text-muted">Pendientes de derivación</small>
+                        </div>
                     </div>
                 </div>
             </div>
-            <div class="col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-header bg-white fw-bold text-success">
-                        <i class="bi bi-calendar-check"></i> Pronóstico y Alertas de Cosecha
-                    </div>
-                    <div class="card-body p-0" style="max-height: 240px; overflow-y: auto;">
-                        <ul class="list-group list-group-flush">
-                            {% for c in cultivos_cosecha %}
-                            <li class="list-group-item d-flex justify-content-between align-items-center">
-                                <div>
-                                    <strong>{{ c.tipo_planta }}</strong> <small class="text-muted">({{ c.dispositivo.nombre_instalacion }})</small><br>
-                                    <small class="{% if c.listo_para_cosechar %}text-success fw-bold{% else %}text-muted{% endif %}">
-                                        {{ c.mensaje_cosecha }}
-                                    </small>
-                                </div>
-                                <span class="badge {% if c.listo_para_cosechar %}bg-success{% else %}bg-secondary{% endif %}">
-                                    {{ c.fecha_estimada_cosecha|date:"d/m/Y" }}
-                                </span>
-                            </li>
-                            {% empty %}
-                            <li class="list-group-item text-center text-muted py-4">No hay cultivos activos.</li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        </div>
-        {% if reportes_por_asignar %}
-        <div class="card shadow-sm border-danger mb-5">
-            <div class="card-header bg-danger text-white fw-bold">
-                <i class="bi bi-bell-fill"></i> Reportes de Clientes por Revisar ({{ reportes_por_asignar|length }})
-            </div>
-            <div class="card-body table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Torre / Dispositivo</th>
-                            <th>Cliente</th>
-                            <th>Reporte del Cliente</th>
-                            <th>Fecha</th>
-                            <th>Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for rep in reportes_por_asignar %}
-                        <tr>
-                            <td class="fw-bold">{{ rep.dispositivo.nombre_instalacion }}</td>
-                            <td>{{ rep.dispositivo.usuario_encargado.first_name }} {{ rep.dispositivo.usuario_encargado.last_name }}</td>
-                            <td><span class="badge bg-warning text-dark text-wrap text-start">{{ rep.reporte_cliente }}</span></td>
-                            <td><small>{{ rep.fecha_creacion|date:"d/m/Y H:i" }}</small></td>
-                            <td>
-                                <a href="{% url 'detalle_dispositivo_web' rep.dispositivo.id %}" class="btn btn-sm btn-outline-success fw-bold mb-1">
-                                    <i class="bi bi-graph-up"></i> Ver Gráficas
-                                </a>
-                                <button type="button" class="btn btn-sm btn-danger fw-bold mb-1" data-bs-toggle="modal" data-bs-target="#modalAsignarRep{{ rep.id }}">
-                                    <i class="bi bi-send"></i> Detallar y Asignar
-                                </button>
 
-                                <!-- Modal Detallar y Asignar a Supervisor -->
-                                <div class="modal fade" id="modalAsignarRep{{ rep.id }}" tabindex="-1" aria-hidden="true">
-                                    <div class="modal-dialog">
-                                        <div class="modal-content text-start">
-                                            <div class="modal-header bg-danger text-white">
-                                                <h5 class="modal-title fw-bold">Detallar y Derivar a Supervisor</h5>
-                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            <!-- Gráficos Estadísticos Generales -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white fw-bold text-success">
+                            <i class="bi bi-pie-chart"></i> Distribución de Cultivos Activos
+                        </div>
+                        <div class="card-body" style="height: 240px;">
+                            <canvas id="chartCultivosAdmin"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white fw-bold text-primary">
+                            <i class="bi bi-bar-chart"></i> Estado de Tickets de Soporte
+                        </div>
+                        <div class="card-body" style="height: 240px;">
+                            <canvas id="chartTicketsAdmin"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gráfico por Sector (Problemas de Agua) + Alertas de Cosecha -->
+            <div class="row g-3 mb-5">
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white fw-bold text-info">
+                            <i class="bi bi-droplet-half"></i> Problemas de Agua por Sector / Instalación
+                        </div>
+                        <div class="card-body" style="height: 240px;">
+                            <canvas id="chartAguaSector"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white fw-bold text-success">
+                            <i class="bi bi-calendar-check"></i> Pronóstico y Alertas de Cosecha
+                        </div>
+                        <div class="card-body p-0" style="max-height: 240px; overflow-y: auto;">
+                            <ul class="list-group list-group-flush">
+                                {% for c in cultivos_cosecha %}
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <strong>{{ c.tipo_planta }}</strong> <small class="text-muted">({{ c.dispositivo.nombre_instalacion }})</small><br>
+                                        <small class="{% if c.listo_para_cosechar %}text-success fw-bold{% else %}text-muted{% endif %}">
+                                            {{ c.mensaje_cosecha }}
+                                        </small>
+                                    </div>
+                                    <span class="badge {% if c.listo_para_cosechar %}bg-success{% else %}bg-secondary{% endif %}">
+                                        {{ c.fecha_estimada_cosecha|date:"d/m/Y" }}
+                                    </span>
+                                </li>
+                                {% empty %}
+                                <li class="list-group-item text-center text-muted py-4">No hay cultivos activos.</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {% if reportes_por_asignar %}
+            <div class="card shadow-sm border-danger mb-5">
+                <div class="card-header bg-danger text-white fw-bold">
+                    <i class="bi bi-bell-fill"></i> Reportes de Clientes por Revisar ({{ reportes_por_asignar|length }})
+                </div>
+                <div class="card-body table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Torre / Dispositivo</th>
+                                <th>Cliente</th>
+                                <th>Reporte del Cliente</th>
+                                <th>Fecha</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for rep in reportes_por_asignar %}
+                            <tr>
+                                <td class="fw-bold">{{ rep.dispositivo.nombre_instalacion }}</td>
+                                <td>{{ rep.dispositivo.usuario_encargado.first_name }} {{ rep.dispositivo.usuario_encargado.last_name }}</td>
+                                <td><span class="badge bg-warning text-dark text-wrap text-start">{{ rep.reporte_cliente }}</span></td>
+                                <td><small>{{ rep.fecha_creacion|date:"d/m/Y H:i" }}</small></td>
+                                <td>
+                                    <a href="{% url 'detalle_dispositivo_web' rep.dispositivo.id %}" class="btn btn-sm btn-outline-success fw-bold mb-1">
+                                        <i class="bi bi-graph-up"></i> Ver Gráficas
+                                    </a>
+                                    <button type="button" class="btn btn-sm btn-danger fw-bold mb-1" data-bs-toggle="modal" data-bs-target="#modalAsignarRep{{ rep.id }}">
+                                        <i class="bi bi-send"></i> Detallar y Asignar
+                                    </button>
+
+                                    <!-- Modal Detallar y Asignar a Supervisor -->
+                                    <div class="modal fade" id="modalAsignarRep{{ rep.id }}" tabindex="-1" aria-hidden="true">
+                                        <div class="modal-dialog">
+                                            <div class="modal-content text-start">
+                                                <div class="modal-header bg-danger text-white">
+                                                    <h5 class="modal-title fw-bold">Detallar y Derivar a Supervisor</h5>
+                                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                                </div>
+                                                <form action="{% url 'asignar_reporte_cliente' %}" method="POST">
+                                                    {% csrf_token %}
+                                                    <div class="modal-body">
+                                                        <input type="hidden" name="informe_id" value="{{ rep.id }}">
+                                                        <p class="mb-1"><strong>Torre:</strong> {{ rep.dispositivo.nombre_instalacion }}</p>
+                                                        <div class="alert alert-warning py-2">
+                                                            <strong>Lo que reportó el cliente:</strong><br>
+                                                            {{ rep.reporte_cliente }}
+                                                        </div>
+                                                        <div class="mb-3">
+                                                            <label class="form-label fw-bold">Asignar a Supervisor:</label>
+                                                            <select name="supervisor_id" class="form-select" required>
+                                                                <option value="" disabled selected>Selecciona un supervisor...</option>
+                                                                {% for sup in supervisores %}
+                                                                    <option value="{{ sup.id }}">{{ sup.first_name }} {{ sup.last_name }} (@{{ sup.username }})</option>
+                                                                {% endfor %}
+                                                            </select>
+                                                        </div>
+                                                        <div class="mb-3">
+                                                            <label class="form-label fw-bold">Detalle técnico del Administrador:</label>
+                                                            <textarea name="descripcion" class="form-control" rows="3" placeholder="Ej: Revisé las gráficas y el nivel de agua cayó a 0% a las 18:30..." required></textarea>
+                                                        </div>
+                                                    </div>
+                                                    <div class="modal-footer">
+                                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                                        <button type="submit" class="btn btn-danger fw-bold">Enviar al Supervisor</button>
+                                                    </div>
+                                                </form>
                                             </div>
-                                            <form action="{% url 'asignar_reporte_cliente' %}" method="POST">
-                                                {% csrf_token %}
-                                                <div class="modal-body">
-                                                    <input type="hidden" name="informe_id" value="{{ rep.id }}">
-                                                    <p class="mb-1"><strong>Torre:</strong> {{ rep.dispositivo.nombre_instalacion }}</p>
-                                                    <div class="alert alert-warning py-2">
-                                                        <strong>Lo que reportó el cliente:</strong><br>
-                                                        {{ rep.reporte_cliente }}
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold">Asignar a Supervisor:</label>
-                                                        <select name="supervisor_id" class="form-select" required>
-                                                            <option value="" disabled selected>Selecciona un supervisor...</option>
-                                                            {% for sup in supervisores %}
-                                                                <option value="{{ sup.id }}">{{ sup.first_name }} {{ sup.last_name }} (@{{ sup.username }})</option>
-                                                            {% endfor %}
-                                                        </select>
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label class="form-label fw-bold">Detalle técnico del Administrador:</label>
-                                                        <textarea name="descripcion" class="form-control" rows="3" placeholder="Ej: Revisé las gráficas y el nivel de agua cayó a 0% a las 18:30..." required></textarea>
-                                                    </div>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                                    <button type="submit" class="btn btn-danger fw-bold">Enviar al Supervisor</button>
-                                                </div>
-                                            </form>
                                         </div>
                                     </div>
-                                </div>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </div>
-        </div>
-        {% endif %}
-            <h3 class="mb-4 text-success"><i class="bi bi-cpu"></i> Gestión de Dispositivos</h3>
-            <!-- Tabla de Dispositivos -->
+            {% endif %}
+
+            <!-- GESTIÓN DE DISPOSITIVOS -->
+            <h3 id="dispositivos" class="mb-4 text-success"><i class="bi bi-cpu"></i> Gestión de Dispositivos</h3>
             <div class="card shadow-sm mb-5 border-0">
                 <div class="card-body">
                     <div class="table-responsive">
@@ -247,7 +321,6 @@
                                     <td><span class="badge bg-secondary">{{ disp.mac_address }}</span></td>
                                     <td>{{ disp.usuario_encargado.first_name }} {{ disp.usuario_encargado.last_name }} (@{{ disp.usuario_encargado.username }})</td>
                                     <td>
-                                        <!-- Formulario para cambiar el estado con 1 clic -->
                                         <form action="{% url 'cambiar_estado_dispositivo' %}" method="POST" class="m-0 p-0">
                                             {% csrf_token %}
                                             <input type="hidden" name="dispositivo_id" value="{{ disp.id }}">
@@ -263,21 +336,17 @@
                                         </form>
                                     </td>
                                     <td>
-                                        <!-- Botón que abre el Modal de Falla -->
                                         <button type="button" class="btn btn-sm btn-warning fw-bold text-dark mb-1" data-bs-toggle="modal" data-bs-target="#modalFalla{{ disp.id }}">
                                             <i class="bi bi-exclamation-triangle"></i> Reportar Falla
                                         </button>
-                                        
-                                        <!-- Botón que abre el Modal de Configuración y Mapa -->
                                         <button type="button" class="btn btn-sm btn-info fw-bold text-dark mb-1" data-bs-toggle="modal" data-bs-target="#modalConfig{{ disp.id }}">
                                             <i class="bi bi-geo-alt"></i> Configurar & Mapa
                                         </button>
-
                                         <button type="button" class="btn btn-sm btn-danger fw-bold text-white mb-1" data-bs-toggle="modal" data-bs-target="#modalEliminarDisp{{ disp.id }}">
                                             <i class="bi bi-trash"></i> Eliminar
                                         </button>
 
-                                        <!-- Ventana Flotante (Modal) para Reportar Falla -->
+                                        <!-- Modal Reportar Falla -->
                                         <div class="modal fade" id="modalFalla{{ disp.id }}" tabindex="-1" aria-hidden="true">
                                             <div class="modal-dialog">
                                                 <div class="modal-content text-start">
@@ -290,7 +359,6 @@
                                                         <div class="modal-body">
                                                             <p><strong>Dispositivo:</strong> {{ disp.nombre_instalacion }} ({{ disp.mac_address }})</p>
                                                             <input type="hidden" name="dispositivo_id" value="{{ disp.id }}">
-                                                            
                                                             <div class="mb-3">
                                                                 <label class="form-label fw-bold">Asignar a Supervisor:</label>
                                                                 <select name="supervisor_id" class="form-select" required>
@@ -300,7 +368,6 @@
                                                                     {% endfor %}
                                                                 </select>
                                                             </div>
-                                                            
                                                             <div class="mb-3">
                                                                 <label class="form-label fw-bold">Descripción del problema:</label>
                                                                 <textarea name="descripcion" class="form-control" rows="3" placeholder="Ej: La bomba de agua no responde o el nivel de pH es crítico..." required></textarea>
@@ -315,7 +382,7 @@
                                             </div>
                                         </div>
 
-                                        <!-- Ventana Flotante (Modal) para Configurar GPS y Cultivo -->
+                                        <!-- Modal Configurar GPS y Cultivo -->
                                         <div class="modal fade" id="modalConfig{{ disp.id }}" tabindex="-1" aria-hidden="true">
                                             <div class="modal-dialog modal-lg">
                                                 <div class="modal-content text-start">
@@ -327,7 +394,6 @@
                                                         {% csrf_token %}
                                                         <div class="modal-body">
                                                             <input type="hidden" name="dispositivo_id" value="{{ disp.id }}">
-                                                            
                                                             <h6 class="fw-bold border-bottom pb-2 text-info">1. Ubicación GPS (Google Maps)</h6>
                                                             <div class="row mb-3">
                                                                 <div class="col-md-6">
@@ -339,25 +405,15 @@
                                                                     <input type="text" name="longitud" class="form-control" value="{{ disp.longitud|stringformat:'s'|default:'' }}" placeholder="Ej: -70.6482">
                                                                 </div>
                                                             </div>
-                                                            
-                                                            <!-- Mapa -->
                                                             {% if disp.latitud and disp.longitud %}
                                                             <div class="mb-4 shadow-sm p-1 border rounded">
-                                                                <iframe 
-                                                                    width="100%" 
-                                                                    height="250" 
-                                                                    style="border:0; border-radius: 4px;" 
-                                                                    loading="lazy" 
-                                                                    allowfullscreen 
-                                                                    src="https://maps.google.com/maps?q={{ disp.latitud|stringformat:'s' }},{{ disp.longitud|stringformat:'s' }}&z=15&output=embed">
-                                                                </iframe>
+                                                                <iframe width="100%" height="250" style="border:0; border-radius: 4px;" loading="lazy" allowfullscreen src="https://maps.google.com/maps?q={{ disp.latitud|stringformat:'s' }},{{ disp.longitud|stringformat:'s' }}&z=15&output=embed"></iframe>
                                                             </div>
                                                             {% else %}
                                                             <div class="alert alert-secondary text-center mb-4">
                                                                 <i class="bi bi-map"></i> Guarda las coordenadas para visualizar el mapa de la torre.
                                                             </div>
                                                             {% endif %}
-
                                                             <h6 class="fw-bold border-bottom pb-2 text-info">2. Parámetros del Algoritmo</h6>
                                                             <div class="row">
                                                                 <div class="col-md-6">
@@ -378,8 +434,9 @@
                                                 </div>
                                             </div>
                                         </div>
-                                    </td>
-                                    <div class="modal fade" id="modalEliminarDisp{{ disp.id }}" tabindex="-1" aria-hidden="true">
+
+                                        <!-- Modal Eliminar Dispositivo -->
+                                        <div class="modal fade" id="modalEliminarDisp{{ disp.id }}" tabindex="-1" aria-hidden="true">
                                             <div class="modal-dialog">
                                                 <div class="modal-content text-start">
                                                     <div class="modal-header bg-danger text-white">
@@ -415,7 +472,7 @@
             </div>
 
             <!-- GESTIÓN DE USUARIOS CON PESTAÑAS -->
-            <div class="d-flex justify-content-between align-items-center mb-3 mt-5">
+            <div id="usuarios" class="d-flex justify-content-between align-items-center mb-3 mt-5">
                 <h3 class="text-primary m-0"><i class="bi bi-people"></i> Gestión de Usuarios</h3>
                 <div>
                     <button class="btn btn-primary fw-bold me-2" data-bs-toggle="modal" data-bs-target="#modalNuevoCliente">
@@ -427,7 +484,6 @@
                 </div>
             </div>
 
-            <!-- Sistema de Pestañas -->
             <ul class="nav nav-tabs mb-3" id="myTab" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button class="nav-link active fw-bold" id="clientes-tab" data-bs-toggle="tab" data-bs-target="#clientes" type="button" role="tab">Clientes (App Móvil)</button>
@@ -438,8 +494,6 @@
             </ul>
 
             <div class="tab-content" id="myTabContent">
-                
-                <!-- PESTAÑA: CLIENTES -->
                 <div class="tab-pane fade show active" id="clientes" role="tabpanel">
                     <div class="card shadow-sm border-0 mb-5">
                         <div class="card-body table-responsive">
@@ -463,7 +517,7 @@
                                             <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalEliminarUser{{ user.id }}"><i class="bi bi-trash"></i></button>
                                         </td>
                                     </tr>
-                                    {% include 'api/modals_usuario.html' %} 
+                                    {% include 'api/modals_usuario.html' %}
                                     {% endfor %}
                                 </tbody>
                             </table>
@@ -471,7 +525,6 @@
                     </div>
                 </div>
 
-                <!-- PESTAÑA: EQUIPO INTERNO -->
                 <div class="tab-pane fade" id="equipo" role="tabpanel">
                     <div class="card shadow-sm border-0 mb-5">
                         <div class="card-body table-responsive">
@@ -499,7 +552,7 @@
                                     </tr>
                                     {% include 'api/modals_usuario.html' %}
                                     {% endfor %}
-                                    
+
                                     {% for user in supervisores %}
                                     <tr>
                                         <td class="fw-bold text-dark">@{{ user.username }}</td>
@@ -553,7 +606,7 @@
                     </div>
                 </div>
             </div>
-            
+
             <!-- MODAL: NUEVO CLIENTE Y DISPOSITIVO -->
             <div class="modal fade" id="modalNuevoCliente" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-lg">
@@ -588,11 +641,58 @@
                     </div>
                 </div>
             </div>
+
+            <!-- MODAL: CONFIGURACIÓN DE SEGURIDAD (WEB Y APP) -->
+            <div class="modal fade" id="modalSeguridad" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog">
+                    <div class="modal-content">
+                        <div class="modal-header text-white" style="background-color: #004D40;">
+                            <h5 class="modal-title fw-bold">
+                                <i class="bi bi-shield-lock me-1"></i> Política de Bloqueo de Cuentas
+                            </h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <form action="{% url 'actualizar_seguridad_web' %}" method="POST">
+                            {% csrf_token %}
+                            <div class="modal-body">
+                                <p class="text-muted small">
+                                    Esta configuración se aplica de forma inmediata tanto al <strong>Panel Web</strong> como a la <strong>App Móvil (JWT)</strong>.
+                                </p>
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Máximo de intentos fallidos permitidos</label>
+                                    <input type="number" name="max_intentos_fallidos" class="form-control" min="1" max="20"
+                                           value="{{ config_seguridad.max_intentos_fallidos|default:5 }}" required>
+                                    <small class="text-muted">Ej: 3 o 5 intentos antes de bloquear temporalmente.</small>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label fw-bold">Tiempo de bloqueo (minutos)</label>
+                                    <input type="number" name="minutos_bloqueo" class="form-control" min="1" max="1440"
+                                           value="{{ config_seguridad.minutos_bloqueo|default:15 }}" required>
+                                    <small class="text-muted">Duración del bloqueo temporal tras superar los intentos.</small>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                <button type="submit" class="btn btn-success fw-bold">Guardar Política</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </main>
     </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         document.addEventListener("DOMContentLoaded", function() {
+            const btnToggle = document.getElementById('btnToggleSidebar');
+            if (btnToggle) {
+                btnToggle.addEventListener('click', function() {
+                    document.getElementById('sidebarAdmin').classList.toggle('collapsed');
+                });
+            }
+
             const g = JSON.parse('{{ graficos_admin_json|safe }}');
 
             new Chart(document.getElementById('chartCultivosAdmin'), {
