@@ -44,6 +44,20 @@ def dashboard_admin(request):
             .order_by('-total')
         )
 
+        # Gráfico por sector: alertas de AGUA por instalación
+        agua_por_sector = list(
+            AlertaGenerada.objects.filter(variable='AGUA')
+            .values('medicion__dispositivo__nombre_instalacion')
+            .annotate(total=Count('id'))
+            .order_by('-total')
+        )
+
+        # Información accionable de cosechas (ordenadas por las más próximas)
+        cultivos_cosecha = sorted(
+            cultivos_activos_qs.select_related('dispositivo'),
+            key=lambda c: c.dias_para_cosecha
+        )
+
         alertas_activas = AlertaGenerada.objects.filter(resuelta=False).count()
         alertas_resueltas = AlertaGenerada.objects.filter(resuelta=True).count()
         tickets_pendientes = InformeFalla.objects.filter(estado='PENDIENTE').count()
@@ -54,6 +68,8 @@ def dashboard_admin(request):
             'cultivos_data': [c['total'] for c in cultivos_por_tipo],
             'tickets_data': [reportes_por_asignar.count(), tickets_pendientes, tickets_resueltos],
             'alertas_data': [alertas_activas, alertas_resueltas],
+            'agua_sector_labels': [a['medicion__dispositivo__nombre_instalacion'] for a in agua_por_sector],
+            'agua_sector_data': [a['total'] for a in agua_por_sector],
         }
 
         contexto = {
@@ -71,6 +87,7 @@ def dashboard_admin(request):
             'kpi_alertas_activas': alertas_activas,
             'kpi_alertas_resueltas': alertas_resueltas,
             'graficos_admin_json': json.dumps(graficos_admin),
+            'cultivos_cosecha': cultivos_cosecha,
         }
         return render(request, 'api/dashboard_admin.html', contexto)
 

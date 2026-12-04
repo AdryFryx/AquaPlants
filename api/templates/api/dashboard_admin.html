@@ -15,7 +15,7 @@
         <div class="container-fluid">
             <a class="navbar-brand fw-bold d-flex align-items-center" href="#">
                 <!-- AQUÍ VA EL LOGO -->
-                <img src="../../static/img/logo.png" alt="Logo AquaPlants" height="35" class="me-2 rounded">
+                <img src="{% static 'img/logo.png' %}" alt="Logo AquaPlants" height="35" class="me-2 rounded">
                 Panel de {{ rol }}
             </a>
             <div class="d-flex text-white align-items-center gap-2">
@@ -81,7 +81,7 @@
         </div>
 
         <!-- Gráficos Estadísticos Generales -->
-        <div class="row g-3 mb-5">
+        <div class="row g-3 mb-4">
             <div class="col-md-6">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white fw-bold text-success">
@@ -99,6 +99,46 @@
                     </div>
                     <div class="card-body" style="height: 240px;">
                         <canvas id="chartTicketsAdmin"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráfico por Sector (Problemas de Agua) + Alertas de Cosecha -->
+        <div class="row g-3 mb-5">
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white fw-bold text-info">
+                        <i class="bi bi-droplet-half"></i> Problemas de Agua por Sector / Instalación
+                    </div>
+                    <div class="card-body" style="height: 240px;">
+                        <canvas id="chartAguaSector"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white fw-bold text-success">
+                        <i class="bi bi-calendar-check"></i> Pronóstico y Alertas de Cosecha
+                    </div>
+                    <div class="card-body p-0" style="max-height: 240px; overflow-y: auto;">
+                        <ul class="list-group list-group-flush">
+                            {% for c in cultivos_cosecha %}
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <strong>{{ c.tipo_planta }}</strong> <small class="text-muted">({{ c.dispositivo.nombre_instalacion }})</small><br>
+                                    <small class="{% if c.listo_para_cosechar %}text-success fw-bold{% else %}text-muted{% endif %}">
+                                        {{ c.mensaje_cosecha }}
+                                    </small>
+                                </div>
+                                <span class="badge {% if c.listo_para_cosechar %}bg-success{% else %}bg-secondary{% endif %}">
+                                    {{ c.fecha_estimada_cosecha|date:"d/m/Y" }}
+                                </span>
+                            </li>
+                            {% empty %}
+                            <li class="list-group-item text-center text-muted py-4">No hay cultivos activos.</li>
+                            {% endfor %}
+                        </ul>
                     </div>
                 </div>
             </div>
@@ -575,6 +615,23 @@
                         label: 'Tickets',
                         data: g.tickets_data,
                         backgroundColor: ['#DC3545', '#FFC107', '#198754']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                }
+            });
+
+            new Chart(document.getElementById('chartAguaSector'), {
+                type: 'bar',
+                data: {
+                    labels: g.agua_sector_labels.length ? g.agua_sector_labels : ['Sin alertas de agua'],
+                    datasets: [{
+                        label: 'Alertas de Agua',
+                        data: g.agua_sector_data.length ? g.agua_sector_data : [0],
+                        backgroundColor: '#0DCAF0'
                     }]
                 },
                 options: {

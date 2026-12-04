@@ -32,6 +32,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<FlSpot> historialPh = [];
   List<FlSpot> historialNutA = [];
   List<FlSpot> historialNutB = [];
+  List<String> _etiquetasTiempo = [];
 
   final PageController _pageController = PageController();
   int _graficoActual = 0;
@@ -90,6 +91,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             historialPh = [];
             historialNutA = [];
             historialNutB = [];
+            _etiquetasTiempo = [];
           });
           return;
         }
@@ -103,6 +105,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         List<FlSpot> spotsPh = [];
         List<FlSpot> spotsNutA = [];
         List<FlSpot> spotsNutB = [];
+        List<String> etiquetas = [];
 
         for (int i = 0; i < recientes.length; i++) {
           spotsTemp.add(FlSpot(i.toDouble(), (recientes[i]['temperatura'] as num?)?.toDouble() ?? 0.0));
@@ -110,6 +113,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
           spotsPh.add(FlSpot(i.toDouble(), (recientes[i]['ph'] as num?)?.toDouble() ?? 0.0));
           spotsNutA.add(FlSpot(i.toDouble(), (recientes[i]['nutriente_a'] as num?)?.toDouble() ?? 0.0));
           spotsNutB.add(FlSpot(i.toDouble(), (recientes[i]['nutriente_b'] as num?)?.toDouble() ?? 0.0));
+
+          final rawTs = recientes[i]['timestamp']?.toString() ?? '';
+          final dt = DateTime.tryParse(rawTs)?.toLocal();
+          String etiqueta = '$i';
+          if (dt != null) {
+            if (_diasFiltro != null && _diasFiltro! > 1) {
+              etiqueta = '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}';
+            } else {
+              etiqueta = '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+            }
+          }
+          etiquetas.add(etiqueta);
         }
 
         setState(() {
@@ -124,6 +139,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           historialPh = spotsPh;
           historialNutA = spotsNutA;
           historialNutB = spotsNutB;
+          _etiquetasTiempo = etiquetas;
         });
       }
     } catch (e) {
@@ -229,7 +245,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(height: 20),
               ],
-
+              if (_cultivoSeleccionado?['mensaje_cosecha'] != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: (_cultivoSeleccionado!['listo_para_cosechar'] == true)
+                        ? Colors.green.shade50
+                        : Colors.teal.shade50,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: (_cultivoSeleccionado!['listo_para_cosechar'] == true)
+                          ? Colors.green
+                          : const Color(0xFF00BFA5),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        (_cultivoSeleccionado!['listo_para_cosechar'] == true)
+                            ? Icons.notifications_active
+                            : Icons.calendar_today,
+                        color: const Color(0xFF004D40),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${_cultivoSeleccionado!['mensaje_cosecha']} (Est.: ${_cultivoSeleccionado!['fecha_cosecha']})',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF004D40),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const Text(
                 'Estado en Tiempo Real',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF004D40)),
@@ -429,9 +482,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: LineChart(
             LineChartData(
               gridData: const FlGridData(show: true, drawVerticalLine: false),
-              titlesData: const FlTitlesData(
-                rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              titlesData: FlTitlesData(
+                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 26,
+                    interval: (_etiquetasTiempo.length > 5) ? 2 : 1,
+                    getTitlesWidget: (value, meta) {
+                      final idx = value.toInt();
+                      if (idx < 0 || idx >= _etiquetasTiempo.length) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          _etiquetasTiempo[idx],
+                          style: const TextStyle(fontSize: 10, color: Colors.grey),
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ),
               borderData: FlBorderData(show: false),
               rangeAnnotations: RangeAnnotations(

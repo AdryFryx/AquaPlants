@@ -3,6 +3,7 @@ from django.db import models
 from django.db.models import F, Q
 from django.contrib.auth.models import User
 from django.utils import timezone
+import secrets
 
 
 # =====================================================
@@ -31,6 +32,12 @@ class Dispositivo(models.Model):
     fecha_registro = models.DateTimeField(auto_now_add=True)
     latitud = models.FloatField(null=True, blank=True, help_text="Latitud para Google Maps")
     longitud = models.FloatField(null=True, blank=True, help_text="Longitud para Google Maps")
+    api_key = models.CharField(max_length=64, unique=True, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        if not self.api_key:
+            self.api_key = secrets.token_hex(24)
+        super().save(*args, **kwargs)
 
     class Meta:
         indexes = [
@@ -67,6 +74,27 @@ class Cultivo(models.Model):
                 name='chk_cultivo_semanas_positivas',
             ),
         ]
+
+    @property
+    def fecha_estimada_cosecha(self):
+        return self.fecha_inicio + timedelta(weeks=self.semanas_ciclo)
+
+    @property
+    def dias_para_cosecha(self):
+        return (self.fecha_estimada_cosecha - timezone.localdate()).days
+
+    @property
+    def listo_para_cosechar(self):
+        return self.dias_para_cosecha <= 0
+
+    @property
+    def mensaje_cosecha(self):
+        dias = self.dias_para_cosecha
+        if dias <= 0:
+            return f"¡{self.tipo_planta} lista para cosechar hoy!"
+        if dias == 1:
+            return f"Mañana estará lista tu cosecha de {self.tipo_planta}."
+        return f"En {dias} días más tu cultivo de {self.tipo_planta} estará listo."
 
     def __str__(self):
         return f"{self.tipo_planta} ({self.dispositivo.nombre_instalacion})"
@@ -219,3 +247,36 @@ class BitacoraAuditoria(models.Model):
     def __str__(self):
         user_str = self.usuario.username if self.usuario else 'Anónimo'
         return f"[{self.accion}] {self.modelo} por {user_str}"
+
+class ConfiguracionSeguridad(models.Model):
+    max_intentos_fallidos = models.PositiveIntegerField(
+        default=5,
+        help_text="Cantidad máxima de intentos fallidos antes de bloquear la cuenta."
+    )
+    minutos_bloqueo = models.PositiveIntegerField(
+        default=15,
+        help_text="Tiempo de bloqueo en minutos tras superar el máximo de intentos."
+    )
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Configuración de Seguridad"
+        verbose_name_plural = "Configuración de Seguridad"
+
+    def __str__(self):
+        return f"Máx. {self.max_intentos_fallidos} intentos / Bloqueo {self.minutos_bloqueo} min"
+
+    @classmethod
+    def obtener(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
+class ControlBloqueoLogin(models.Model):
+    username = models.CharField(max_length=150, unique=True, db_index=True)
+    intentos_fallidos = models.PositiveIntegerField(default=0)
+    bloqueado_hasta = models.DateTimeField(null=True, blank=True)
+    ultimo_intento = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.username} ({self.intentos_fallidos} intentos)"

@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
+from django.contrib.auth import views as auth_views
 
 from api import views
 
@@ -66,4 +67,12 @@ urlpatterns = [
     path('resolver-informe/', views.resolver_informe, name='resolver_informe'),
     path('informe-gestion/', views.informe_gestion_web, name='informe_gestion_web'),
     path('dispositivo/<int:dispositivo_id>/informe/', views.informe_dispositivo_web, name='informe_dispositivo_web'),
+
+    # =================================================
+    # RECUPERACIÓN SEGURA DE CONTRASEÑAS
+    # =================================================
+    path('password-reset/', auth_views.PasswordResetView.as_view(), name='password_reset'),
+    path('password-reset/done/', auth_views.PasswordResetDoneView.as_view(), name='password_reset_done'),
+    path('reset/<uidb64>/<token>/', auth_views.PasswordResetConfirmView.as_view(), name='password_reset_confirm'),
+    path('reset/done/', auth_views.PasswordResetCompleteView.as_view(), name='password_reset_complete'),
 ]

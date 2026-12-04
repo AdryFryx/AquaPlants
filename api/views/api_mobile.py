@@ -15,6 +15,7 @@ from ..models import Dispositivo, Medicion, ReglaUmbral, AlertaGenerada, Informe
 from ..serializers import DispositivoSerializer, MedicionSerializer, RegistroSerializer
 from ..services.alertas import procesar_medicion_y_alertas
 from ..services.auditoria import registrar_auditoria
+from ..services.seguridad import verificar_bloqueo, registrar_fallo_login, limpiar_fallos_login
 from ..permissions import SoloLecturaOAdministrador
 
 logger = logging.getLogger(__name__)
@@ -66,14 +67,22 @@ class MedicionViewSet(viewsets.ModelViewSet):
         procesar_medicion_y_alertas(medicion)
 
 class LoginJWTView(TokenObtainPairView):
-    """Login JWT con protección contra fuerza bruta (5/min) y registro en bitácora."""
+    """Login JWT con bloqueo parametrizable por el Admin, throttling y auditoría."""
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'login'
 
     def post(self, request, *args, **kwargs):
+        username = str(request.data.get('username', '')).strip()
+        bloqueado, minutos = verificar_bloqueo(username)
+        if bloqueado:
+            return Response(
+                {'detail': f'Cuenta bloqueada temporalmente. Intenta en {minutos} minuto(s).'},
+                status=status.HTTP_423_LOCKED,
+            )
+
         response = super().post(request, *args, **kwargs)
-        username = request.data.get('username', 'desconocido')
         if response.status_code == 200:
+            limpiar_fallos_login(username)
             registrar_auditoria(
                 accion='LOGIN_OK',
                 modelo='AuthJWT',
@@ -82,13 +91,19 @@ class LoginJWTView(TokenObtainPairView):
                 request=request,
             )
         else:
+            se_bloqueo, dato = registrar_fallo_login(username)
             registrar_auditoria(
                 accion='LOGIN_FAIL',
                 modelo='AuthJWT',
                 objeto_id=username,
-                detalle=f'Intento fallido de inicio de sesión JWT para @{username}',
+                detalle=f'Intento fallido JWT para @{username} (bloqueado={se_bloqueo})',
                 request=request,
             )
+            if se_bloqueo:
+                return Response(
+                    {'detail': f'Cuenta bloqueada por {dato} minuto(s) por exceso de intentos fallidos.'},
+                    status=status.HTTP_423_LOCKED,
+                )
         return response
 
 @api_view(['POST'])
@@ -339,6 +354,9 @@ def mis_cultivos(request):
             'dispositivo_nombre': c.dispositivo.nombre_instalacion,
             'esta_en_linea': c.dispositivo.esta_en_linea,
             'reglas': reglas,
+            'fecha_cosecha': c.fecha_estimada_cosecha.strftime('%d/%m/%Y'),
+            'listo_para_cosechar': c.listo_para_cosechar,
+            'mensaje_cosecha': c.mensaje_cosecha,
         })
 
     return Response(data)
