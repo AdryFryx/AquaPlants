@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from api import views
 
@@ -18,7 +18,7 @@ urlpatterns = [
     # =================================================
     # API MÓVIL (FLUTTER)
     # =================================================
-    path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('api/token/', views.LoginJWTView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('api/registro/', views.registrar_usuario, name='registro'),
     path('api/configuracion/', views.actualizar_configuracion, name='actualizar_configuracion'),

@@ -1,10 +1,13 @@
 import math
+import logging
 from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import viewsets, status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 
@@ -12,11 +15,13 @@ from ..models import Dispositivo, Medicion, ReglaUmbral, AlertaGenerada, Informe
 from ..serializers import DispositivoSerializer, MedicionSerializer, RegistroSerializer
 from ..services.alertas import procesar_medicion_y_alertas
 from ..services.auditoria import registrar_auditoria
+from ..permissions import SoloLecturaOAdministrador
 
+logger = logging.getLogger(__name__)
 
 class DispositivoViewSet(viewsets.ModelViewSet):
     serializer_class = DispositivoSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SoloLecturaOAdministrador]
 
     def get_queryset(self):
         usuario = self.request.user
@@ -27,7 +32,7 @@ class DispositivoViewSet(viewsets.ModelViewSet):
 
 class MedicionViewSet(viewsets.ModelViewSet):
     serializer_class = MedicionSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SoloLecturaOAdministrador]
 
     def get_queryset(self):
         usuario = self.request.user
@@ -60,9 +65,35 @@ class MedicionViewSet(viewsets.ModelViewSet):
         medicion = serializer.save()
         procesar_medicion_y_alertas(medicion)
 
+class LoginJWTView(TokenObtainPairView):
+    """Login JWT con protección contra fuerza bruta (5/min) y registro en bitácora."""
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login'
+
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        username = request.data.get('username', 'desconocido')
+        if response.status_code == 200:
+            registrar_auditoria(
+                accion='LOGIN_OK',
+                modelo='AuthJWT',
+                objeto_id=username,
+                detalle=f'Inicio de sesión JWT exitoso para @{username}',
+                request=request,
+            )
+        else:
+            registrar_auditoria(
+                accion='LOGIN_FAIL',
+                modelo='AuthJWT',
+                objeto_id=username,
+                detalle=f'Intento fallido de inicio de sesión JWT para @{username}',
+                request=request,
+            )
+        return response
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
+@throttle_classes([ScopedRateThrottle])
 def registrar_usuario(request):
     serializer = RegistroSerializer(data=request.data)
     if serializer.is_valid():
@@ -88,7 +119,7 @@ def registrar_usuario(request):
         }, status=status.HTTP_201_CREATED)
 
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
+registrar_usuario.throttle_scope = 'registro'
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
@@ -182,7 +213,7 @@ def actualizar_configuracion(request):
         }, status=status.HTTP_200_OK)
 
     except Exception as e:
-        print(f'Error en configuración: {e}')
+        logger.exception('Error en configuración')
         return Response({'error': 'No se pudo procesar la configuración.'}, status=status.HTTP_400_BAD_REQUEST)
 
 

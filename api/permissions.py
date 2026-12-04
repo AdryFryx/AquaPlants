@@ -39,6 +39,16 @@ class EsAdministrador(BasePermission):
     def has_permission(self, request, view):
         return es_administrador(request.user)
 
+class SoloLecturaOAdministrador(BasePermission):
+    message = 'Solo los administradores pueden crear, modificar o eliminar este recurso.'
+
+    def has_permission(self, request, view):
+        if not request.user or not request.user.is_authenticated:
+            return False
+        if request.method in SAFE_METHODS:
+            return True
+        return es_administrador(request.user)
+
 
 # =====================================================
 # ADMINISTRADOR Y SUPERVISOR
