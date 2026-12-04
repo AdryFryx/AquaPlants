@@ -19,7 +19,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<dynamic> _cultivos = [];
   Map<String, dynamic>? _cultivoSeleccionado;
 
-  // Variables en tiempo real (valores numéricos para evaluar umbrales)
+  // Variables en tiempo real
   double? _tempVal;
   double? _aguaVal;
   double? _phVal;
@@ -35,6 +35,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   final PageController _pageController = PageController();
   int _graficoActual = 0;
+  int? _diasFiltro; // null = últimas, 1 = 24h, 7 = 7d, 30 = 30d
 
   @override
   void initState() {
@@ -58,7 +59,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       setState(() {
         _cultivos = cultivos;
         if (_cultivos.isNotEmpty) {
-          _cultivoSeleccionado = _cultivos.first;
+          final idActual = _cultivoSeleccionado?['id'];
+          _cultivoSeleccionado = _cultivos.firstWhere(
+            (c) => c['id'] == idActual,
+            orElse: () => _cultivos.first,
+          );
         }
       });
     }
@@ -71,7 +76,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     try {
       final int? dispositivoId = _cultivoSeleccionado?['dispositivo_id'];
-      final datos = await _apiService.getMediciones(dispositivoId: dispositivoId);
+      final datos = await _apiService.getMediciones(
+        dias: _diasFiltro,
+        dispositivoId: dispositivoId,
+      );
 
       if (mounted) {
         if (datos.isEmpty) {
@@ -87,19 +95,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
 
         final ultima = datos.first;
-        final ultimos7 = datos.take(7).toList().reversed.toList();
+        final cantidadPuntos = _diasFiltro == null ? 7 : 20;
+        final recientes = datos.take(cantidadPuntos).toList().reversed.toList();
 
         List<FlSpot> spotsTemp = [];
         List<FlSpot> spotsAgua = [];
         List<FlSpot> spotsPh = [];
         List<FlSpot> spotsNutA = [];
         List<FlSpot> spotsNutB = [];
-        for (int i = 0; i < ultimos7.length; i++) {
-          spotsTemp.add(FlSpot(i.toDouble(), (ultimos7[i]['temperatura'] as num?)?.toDouble() ?? 0.0));
-          spotsAgua.add(FlSpot(i.toDouble(), (ultimos7[i]['nivel_agua'] as num?)?.toDouble() ?? 0.0));
-          spotsPh.add(FlSpot(i.toDouble(), (ultimos7[i]['ph'] as num?)?.toDouble() ?? 0.0));
-          spotsNutA.add(FlSpot(i.toDouble(), (ultimos7[i]['nutriente_a'] as num?)?.toDouble() ?? 0.0));
-          spotsNutB.add(FlSpot(i.toDouble(), (ultimos7[i]['nutriente_b'] as num?)?.toDouble() ?? 0.0));
+
+        for (int i = 0; i < recientes.length; i++) {
+          spotsTemp.add(FlSpot(i.toDouble(), (recientes[i]['temperatura'] as num?)?.toDouble() ?? 0.0));
+          spotsAgua.add(FlSpot(i.toDouble(), (recientes[i]['nivel_agua'] as num?)?.toDouble() ?? 0.0));
+          spotsPh.add(FlSpot(i.toDouble(), (recientes[i]['ph'] as num?)?.toDouble() ?? 0.0));
+          spotsNutA.add(FlSpot(i.toDouble(), (recientes[i]['nutriente_a'] as num?)?.toDouble() ?? 0.0));
+          spotsNutB.add(FlSpot(i.toDouble(), (recientes[i]['nutriente_b'] as num?)?.toDouble() ?? 0.0));
         }
 
         setState(() {
@@ -117,13 +127,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         });
       }
     } catch (e) {
-      debugPrint("Error silencioso al cargar: $e");
+      debugPrint('Error silencioso al cargar: $e');
     } finally {
       _isFetching = false;
     }
   }
 
-  /// Evalúa si el valor está dentro del rango ideal de la planta seleccionada
   Color _colorSegunRegla(String variable, double? valor, Color colorPorDefecto) {
     if (valor == null) return Colors.grey;
     final reglas = _cultivoSeleccionado?['reglas'] as Map<String, dynamic>?;
@@ -149,6 +158,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? '${_cultivoSeleccionado!['tipo_planta']} · ${_cultivoSeleccionado!['dispositivo_nombre']}'
         : 'Mi Cultivo';
 
+    final enLinea = _cultivoSeleccionado?['esta_en_linea'] == true;
+
     return Scaffold(
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
@@ -158,167 +169,218 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         backgroundColor: const Color(0xFF00BFA5),
         elevation: 0,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Menú selector de plantaciones
-            if (_cultivos.isNotEmpty) ...[
-              const Text(
-                'Mis Plantaciones',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF004D40)),
+        actions: [
+          if (_cultivoSeleccionado != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Chip(
+                visualDensity: VisualDensity.compact,
+                side: BorderSide.none,
+                backgroundColor: enLinea ? Colors.green.shade700 : Colors.red.shade700,
+                label: Text(
+                  enLinea ? 'En línea' : 'Offline',
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                ),
               ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 44,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _cultivos.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final cultivo = _cultivos[index];
-                    final seleccionado = _cultivoSeleccionado?['id'] == cultivo['id'];
-                    return ChoiceChip(
-                      label: Text(cultivo['tipo_planta']),
-                      selected: seleccionado,
-                      selectedColor: const Color(0xFF00BFA5),
-                      labelStyle: TextStyle(
-                        color: seleccionado ? Colors.white : const Color(0xFF004D40),
-                        fontWeight: FontWeight.bold,
+            ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _inicializarDashboard,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Menú selector de plantaciones
+              if (_cultivos.isNotEmpty) ...[
+                const Text(
+                  'Mis Plantaciones',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF004D40)),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 44,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _cultivos.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final cultivo = _cultivos[index];
+                      final seleccionado = _cultivoSeleccionado?['id'] == cultivo['id'];
+                      return ChoiceChip(
+                        label: Text(cultivo['tipo_planta']),
+                        selected: seleccionado,
+                        selectedColor: const Color(0xFF00BFA5),
+                        labelStyle: TextStyle(
+                          color: seleccionado ? Colors.white : const Color(0xFF004D40),
+                          fontWeight: FontWeight.bold,
+                        ),
+                        onSelected: (activo) {
+                          if (activo && !seleccionado) {
+                            setState(() => _cultivoSeleccionado = cultivo);
+                            _cargarDatos();
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+
+              const Text(
+                'Estado en Tiempo Real',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF004D40)),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildMetricCard(
+                      'Temp.',
+                      _tempVal != null ? '$_tempVal°C' : '--',
+                      _rangoTexto('TEMP', '°C'),
+                      _colorSegunRegla('TEMP', _tempVal, Colors.orange),
+                      Icons.thermostat,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildMetricCard(
+                      'Agua',
+                      _aguaVal != null ? '$_aguaVal%' : '--',
+                      _rangoTexto('AGUA', '%'),
+                      _colorSegunRegla('AGUA', _aguaVal, Colors.blue),
+                      Icons.water_drop,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildMetricCard(
+                      'pH',
+                      _phVal != null ? '$_phVal' : '--',
+                      _rangoTexto('PH', ''),
+                      _colorSegunRegla('PH', _phVal, Colors.purple),
+                      Icons.science,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildMetricCard(
+                      'Nutriente A',
+                      _nutAVal != null ? '$_nutAVal ml/L' : '--',
+                      _rangoTexto('NUT_A', ''),
+                      _colorSegunRegla('NUT_A', _nutAVal, Colors.teal),
+                      Icons.opacity,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildMetricCard(
+                      'Nutriente B',
+                      _nutBVal != null ? '$_nutBVal ml/L' : '--',
+                      _rangoTexto('NUT_B', ''),
+                      _colorSegunRegla('NUT_B', _nutBVal, Colors.deepPurple),
+                      Icons.bubble_chart,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'Histórico de Variables (Desliza)',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF004D40)),
+              ),
+              const SizedBox(height: 10),
+
+              // FILTROS POR FECHA
+              Wrap(
+                spacing: 8,
+                children: [
+                  _buildFiltroChip('Últimas', null),
+                  _buildFiltroChip('24h', 1),
+                  _buildFiltroChip('7 días', 7),
+                  _buildFiltroChip('30 días', 30),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              // CARRUSEL DE GRÁFICOS
+              Container(
+                height: 320,
+                padding: const EdgeInsets.only(top: 16, left: 16, right: 16, bottom: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10)],
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: PageView(
+                        controller: _pageController,
+                        onPageChanged: (index) {
+                          setState(() => _graficoActual = index);
+                        },
+                        children: [
+                          _buildChart('Temperatura (°C)', historialTemp, Colors.orange, 'TEMP'),
+                          _buildChart('Nivel de Agua (%)', historialAgua, Colors.blue, 'AGUA'),
+                          _buildChart('Nivel de pH', historialPh, Colors.purple, 'PH'),
+                          _buildChart('Nutriente A (ml/L)', historialNutA, Colors.teal, 'NUT_A'),
+                          _buildChart('Nutriente B (ml/L)', historialNutB, Colors.deepPurple, 'NUT_B'),
+                        ],
                       ),
-                      onSelected: (activo) {
-                        if (activo && !seleccionado) {
-                          setState(() => _cultivoSeleccionado = cultivo);
-                          _cargarDatos();
-                        }
-                      },
-                    );
-                  },
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(5, (index) {
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 300),
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          height: 8,
+                          width: _graficoActual == index ? 24 : 8,
+                          decoration: BoxDecoration(
+                            color: _graficoActual == index ? const Color(0xFF00BFA5) : Colors.grey[300],
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 20),
             ],
-
-            const Text(
-              'Estado en Tiempo Real',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF004D40)),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildMetricCard(
-                    'Temp.',
-                    _tempVal != null ? '$_tempVal°C' : '--',
-                    _rangoTexto('TEMP', '°C'),
-                    _colorSegunRegla('TEMP', _tempVal, Colors.orange),
-                    Icons.thermostat,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildMetricCard(
-                    'Agua',
-                    _aguaVal != null ? '$_aguaVal%' : '--',
-                    _rangoTexto('AGUA', '%'),
-                    _colorSegunRegla('AGUA', _aguaVal, Colors.blue),
-                    Icons.water_drop,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildMetricCard(
-                    'pH',
-                    _phVal != null ? '$_phVal' : '--',
-                    _rangoTexto('PH', ''),
-                    _colorSegunRegla('PH', _phVal, Colors.purple),
-                    Icons.science,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildMetricCard(
-                    'Nutriente A',
-                    _nutAVal != null ? '$_nutAVal ml/L' : '--',
-                    _rangoTexto('NUT_A', ''),
-                    _colorSegunRegla('NUT_A', _nutAVal, Colors.teal),
-                    Icons.opacity,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildMetricCard(
-                    'Nutriente B',
-                    _nutBVal != null ? '$_nutBVal ml/L' : '--',
-                    _rangoTexto('NUT_B', ''),
-                    _colorSegunRegla('NUT_B', _nutBVal, Colors.deepPurple),
-                    Icons.bubble_chart,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 32),
-            const Text(
-              'Histórico de Variables (Desliza)',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF004D40)),
-            ),
-            const SizedBox(height: 16),
-            
-            // CARRUSEL DE GRÁFICOS
-            Container(
-              height: 320,
-              padding: const EdgeInsets.only(top: 16, left: 16, right: 16, bottom: 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10)],
-              ),
-              child: Column(
-                children: [
-                  Expanded(
-                    child: PageView(
-                      controller: _pageController,
-                      onPageChanged: (index) {
-                        setState(() => _graficoActual = index);
-                      },
-                      children: [
-                        _buildChart('Temperatura (°C)', historialTemp, Colors.orange, 'TEMP'),
-                        _buildChart('Nivel de Agua (%)', historialAgua, Colors.blue, 'AGUA'),
-                        _buildChart('Nivel de pH', historialPh, Colors.purple, 'PH'),
-                        _buildChart('Nutriente A (ml/L)', historialNutA, Colors.teal, 'NUT_A'),
-                        _buildChart('Nutriente B (ml/L)', historialNutB, Colors.deepPurple, 'NUT_B'),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(5, (index) {
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        height: 8,
-                        width: _graficoActual == index ? 24 : 8,
-                        decoration: BoxDecoration(
-                          color: _graficoActual == index ? const Color(0xFF00BFA5) : Colors.grey[300],
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      );
-                    }),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildFiltroChip(String label, int? dias) {
+    final seleccionado = _diasFiltro == dias;
+    return ChoiceChip(
+      label: Text(label),
+      selected: seleccionado,
+      selectedColor: const Color(0xFF00BFA5),
+      labelStyle: TextStyle(
+        color: seleccionado ? Colors.white : const Color(0xFF004D40),
+        fontWeight: FontWeight.w600,
+        fontSize: 12,
+      ),
+      onSelected: (activo) {
+        if (activo && _diasFiltro != dias) {
+          setState(() => _diasFiltro = dias);
+          _cargarDatos();
+        }
+      },
     );
   }
 
@@ -346,7 +408,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildChart(String titulo, List<FlSpot> datos, Color color, String claveRegla) {
     if (datos.isEmpty) {
-      return const Center(child: Text('Sin mediciones para esta torre', style: TextStyle(color: Colors.grey)));
+      return const Center(child: Text('Sin mediciones para este rango', style: TextStyle(color: Colors.grey)));
     }
 
     final reglas = _cultivoSeleccionado?['reglas'] as Map<String, dynamic>?;
@@ -372,7 +434,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
               ),
               borderData: FlBorderData(show: false),
-              // Banda verde suave de fondo para el rango ideal
               rangeAnnotations: RangeAnnotations(
                 horizontalRangeAnnotations: (minIdeal != null && maxIdeal != null)
                     ? [
@@ -384,7 +445,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ]
                     : [],
               ),
-              // Líneas punteadas de mínimo y máximo
               extraLinesData: ExtraLinesData(
                 horizontalLines: (minIdeal != null && maxIdeal != null)
                     ? [

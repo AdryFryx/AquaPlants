@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 
@@ -21,6 +20,10 @@ class _ConfiguracionCultivoScreenState
   final _phMaxController = TextEditingController();
   final _aguaMinController = TextEditingController();
   final _aguaMaxController = TextEditingController();
+  final _nutAMinController = TextEditingController();
+  final _nutAMaxController = TextEditingController();
+  final _nutBMinController = TextEditingController();
+  final _nutBMaxController = TextEditingController();
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -41,6 +44,10 @@ class _ConfiguracionCultivoScreenState
     _phMaxController.dispose();
     _aguaMinController.dispose();
     _aguaMaxController.dispose();
+    _nutAMinController.dispose();
+    _nutAMaxController.dispose();
+    _nutBMinController.dispose();
+    _nutBMaxController.dispose();
     super.dispose();
   }
 
@@ -70,7 +77,6 @@ class _ConfiguracionCultivoScreenState
       TextEditingController maximo,
     ) {
       final regla = reglas[variable] as Map<String, dynamic>?;
-
       if (regla != null) {
         minimo.text = regla['minimo']?.toString() ?? '';
         maximo.text = regla['maximo']?.toString() ?? '';
@@ -79,11 +85,11 @@ class _ConfiguracionCultivoScreenState
 
     setState(() {
       _plantaController.text = data['tipo_planta']?.toString() ?? '';
-
       cargarRango('TEMP', _tempMinController, _tempMaxController);
       cargarRango('PH', _phMinController, _phMaxController);
       cargarRango('AGUA', _aguaMinController, _aguaMaxController);
-
+      cargarRango('NUT_A', _nutAMinController, _nutAMaxController);
+      cargarRango('NUT_B', _nutBMinController, _nutBMaxController);
       _isLoading = false;
     });
   }
@@ -92,13 +98,10 @@ class _ConfiguracionCultivoScreenState
     if (value == null || value.trim().isEmpty) {
       return 'Campo obligatorio';
     }
-
     final numero = double.tryParse(value.trim());
-
     if (numero == null || !numero.isFinite) {
       return 'Ingresa un número válido';
     }
-
     return null;
   }
 
@@ -106,9 +109,8 @@ class _ConfiguracionCultivoScreenState
     TextEditingController minimo,
     TextEditingController maximo,
   ) {
-    final min = double.tryParse(minimo.text);
-    final max = double.tryParse(maximo.text);
-
+    final min = double.tryParse(minimo.text.trim());
+    final max = double.tryParse(maximo.text.trim());
     return min != null && max != null && min < max;
   }
 
@@ -117,12 +119,12 @@ class _ConfiguracionCultivoScreenState
 
     if (!_validarRango(_tempMinController, _tempMaxController) ||
         !_validarRango(_phMinController, _phMaxController) ||
-        !_validarRango(_aguaMinController, _aguaMaxController)) {
+        !_validarRango(_aguaMinController, _aguaMaxController) ||
+        !_validarRango(_nutAMinController, _nutAMaxController) ||
+        !_validarRango(_nutBMinController, _nutBMaxController)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Cada valor mínimo debe ser menor que el máximo.',
-          ),
+          content: Text('Cada valor mínimo debe ser menor que el máximo.'),
           backgroundColor: Colors.red,
         ),
       );
@@ -139,6 +141,10 @@ class _ConfiguracionCultivoScreenState
       _phMaxController.text.trim(),
       _aguaMinController.text.trim(),
       _aguaMaxController.text.trim(),
+      nutAMin: _nutAMinController.text.trim(),
+      nutAMax: _nutAMaxController.text.trim(),
+      nutBMin: _nutBMinController.text.trim(),
+      nutBMax: _nutBMaxController.text.trim(),
     );
 
     if (!mounted) return;
@@ -275,49 +281,41 @@ class _ConfiguracionCultivoScreenState
                         _seccion('Temperatura (°C)', Icons.thermostat),
                         Row(
                           children: [
-                            _campo(
-                              'Mínima',
-                              _tempMinController,
-                              Icons.arrow_downward,
-                            ),
+                            _campo('Mínima', _tempMinController, Icons.arrow_downward),
                             const SizedBox(width: 12),
-                            _campo(
-                              'Máxima',
-                              _tempMaxController,
-                              Icons.arrow_upward,
-                            ),
+                            _campo('Máxima', _tempMaxController, Icons.arrow_upward),
                           ],
                         ),
                         _seccion('Nivel de pH', Icons.science),
                         Row(
                           children: [
-                            _campo(
-                              'Mínimo',
-                              _phMinController,
-                              Icons.arrow_downward,
-                            ),
+                            _campo('Mínimo', _phMinController, Icons.arrow_downward),
                             const SizedBox(width: 12),
-                            _campo(
-                              'Máximo',
-                              _phMaxController,
-                              Icons.arrow_upward,
-                            ),
+                            _campo('Máximo', _phMaxController, Icons.arrow_upward),
                           ],
                         ),
-                        _seccion('Nivel de Agua', Icons.water_drop),
+                        _seccion('Nivel de Agua (%)', Icons.water_drop),
                         Row(
                           children: [
-                            _campo(
-                              'Mínimo',
-                              _aguaMinController,
-                              Icons.arrow_downward,
-                            ),
+                            _campo('Mínimo', _aguaMinController, Icons.arrow_downward),
                             const SizedBox(width: 12),
-                            _campo(
-                              'Máximo',
-                              _aguaMaxController,
-                              Icons.arrow_upward,
-                            ),
+                            _campo('Máximo', _aguaMaxController, Icons.arrow_upward),
+                          ],
+                        ),
+                        _seccion('Nutriente A (ml/L)', Icons.opacity),
+                        Row(
+                          children: [
+                            _campo('Mínimo', _nutAMinController, Icons.arrow_downward),
+                            const SizedBox(width: 12),
+                            _campo('Máximo', _nutAMaxController, Icons.arrow_upward),
+                          ],
+                        ),
+                        _seccion('Nutriente B (ml/L)', Icons.bubble_chart),
+                        Row(
+                          children: [
+                            _campo('Mínimo', _nutBMinController, Icons.arrow_downward),
+                            const SizedBox(width: 12),
+                            _campo('Máximo', _nutBMaxController, Icons.arrow_upward),
                           ],
                         ),
                         const SizedBox(height: 36),
@@ -331,12 +329,9 @@ class _ConfiguracionCultivoScreenState
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            onPressed:
-                                _isSaving ? null : _guardarConfiguracion,
+                            onPressed: _isSaving ? null : _guardarConfiguracion,
                             child: _isSaving
-                                ? const CircularProgressIndicator(
-                                    color: Colors.white,
-                                  )
+                                ? const CircularProgressIndicator(color: Colors.white)
                                 : const Text(
                                     'Guardar Cambios',
                                     style: TextStyle(

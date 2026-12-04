@@ -20,7 +20,26 @@ class AquaPlantsApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const LoginScreen(),
+      home: const AuthGate(),
+    );
+  }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: ApiService().tieneSesionActiva(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        return snapshot.data == true ? const HomeScreen() : const LoginScreen();
+      },
     );
   }
 }
@@ -50,25 +69,22 @@ Future<void> _iniciarSesion() async {
     
     // Instanciamos el servicio y hacemos la llamada real HTTP
     final apiService = ApiService();
-    
-    final success = await apiService.login(_emailController.text, _passwordController.text);
+    final errorMsg = await apiService.login(
+      _emailController.text,
+      _passwordController.text,
+    );
 
     if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (success) {
-      // Login exitoso: Viajamos al Dashboard
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const HomeScreen()),
-        );
+    if (errorMsg == null) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      );
     } else {
-      // Error: Mostramos alerta roja
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Credenciales incorrectas o servidor caído'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text(errorMsg), backgroundColor: Colors.red),
       );
     }
   }
