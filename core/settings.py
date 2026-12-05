@@ -192,7 +192,7 @@ EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'soporte@aquaplants.cl')
 EMAIL_TIMEOUT = 10  # Evita que Gunicorn se quede colgado si el servidor SMTP tarda
-
+BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '')
 # El enlace de restablecimiento expira en 30 minutos (Django por defecto da 3 días)
 PASSWORD_RESET_TIMEOUT = 1800
 
