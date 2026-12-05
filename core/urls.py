@@ -25,7 +25,7 @@ urlpatterns = [
     path('api/alertas/', views.gestionar_alertas, name='gestionar_alertas'),
     path('api/reportar-falla/', views.reportar_falla_cliente, name='reportar_falla_cliente'),
     path('api/', include(router.urls)),
-    path('api/password-reset/', views.SolicitarResetPasswordAPIView(), name='api_password_reset'),
+    path('api/password-reset/', views.SolicitarResetPasswordAPIView().as_view(), name='api_password_reset'),
 
     # =================================================
     # API IOT (ESP32 / SIMULADOR)
