@@ -184,23 +184,31 @@
             </div>
 
             <!-- Gráfico por Sector (Problemas de Agua) + Alertas de Cosecha -->
-            <div class="row g-3 mb-5">
-                <div class="col-md-6">
+            <!-- Mapa de Red de Agua (RM por Comunas) + Alertas de Cosecha -->
+            <div class="row g-3 mb-4">
+                <div class="col-lg-7">
                     <div class="card border-0 shadow-sm h-100">
-                        <div class="card-header bg-white fw-bold text-info">
-                            <i class="bi bi-droplet-half"></i> Problemas de Agua por Sector / Instalación
+                        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span class="fw-bold text-success">
+                                <i class="bi bi-geo-alt-fill"></i> Estado de la Red de Agua — Región Metropolitana (Por Comunas)
+                            </span>
+                            <div class="d-flex gap-3 small">
+                                <span><span class="badge rounded-pill" style="background:#10B981;">&nbsp;</span> Bien</span>
+                                <span><span class="badge rounded-pill" style="background:#F59E0B;">&nbsp;</span> Alerta</span>
+                                <span><span class="badge rounded-pill" style="background:#EF4444;">&nbsp;</span> Problemas de red</span>
+                            </div>
                         </div>
-                        <div class="card-body" style="height: 240px;">
-                            <canvas id="chartAguaSector"></canvas>
+                        <div class="card-body p-2">
+                            <div id="mapaRmAgua" style="height: 340px; width: 100%; border-radius: 10px;"></div>
                         </div>
                     </div>
                 </div>
-                <div class="col-md-6">
+                <div class="col-lg-5">
                     <div class="card border-0 shadow-sm h-100">
                         <div class="card-header bg-white fw-bold text-success">
                             <i class="bi bi-calendar-check"></i> Pronóstico y Alertas de Cosecha
                         </div>
-                        <div class="card-body p-0" style="max-height: 240px; overflow-y: auto;">
+                        <div class="card-body p-0" style="max-height: 360px; overflow-y: auto;">
                             <ul class="list-group list-group-flush">
                                 {% for c in cultivos_cosecha %}
                                 <li class="list-group-item d-flex justify-content-between align-items-center">
@@ -220,6 +228,138 @@
                             </ul>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <!-- COMPARADOR HISTÓRICO POR CULTIVO (FECHA A vs. FECHA B) -->
+            <div id="comparador" class="card border-0 shadow-sm mb-5">
+                <div class="card-header text-white fw-bold d-flex justify-content-between align-items-center" style="background-color: #004D40;">
+                    <span><i class="bi bi-calendar2-range me-1"></i> Comparador Histórico por Cultivo (Fecha A vs. Fecha B)</span>
+                    {% if cultivo_sel %}
+                    <small class="opacity-75">{{ cultivo_sel.tipo_planta }} · {{ cultivo_sel.dispositivo.nombre_instalacion }}</small>
+                    {% endif %}
+                </div>
+                <div class="card-body">
+                    <form method="GET" action="#comparador" class="row g-2 align-items-end mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold mb-1">Cultivo / Instalación</label>
+                            <select name="cultivo_id" class="form-select form-select-sm">
+                                {% for c in todos_cultivos %}
+                                <option value="{{ c.id }}" {% if cultivo_sel and c.id == cultivo_sel.id %}selected{% endif %}>
+                                    {{ c.tipo_planta }} — {{ c.dispositivo.nombre_instalacion }} ({% if c.activo %}Activo{% else %}Histórico{% endif %})
+                                </option>
+                                {% empty %}
+                                <option value="">Sin cultivos registrados</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold mb-1">Fecha 1 (Referencia)</label>
+                            <input type="date" name="fecha_a" value="{{ fecha_a_str }}" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold mb-1">Fecha 2 (Comparar)</label>
+                            <input type="date" name="fecha_b" value="{{ fecha_b_str }}" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold mb-1">Variable en Gráfico</label>
+                            <select name="variable_comp" class="form-select form-select-sm">
+                                <option value="temperatura" {% if variable_comp == 'temperatura' %}selected{% endif %}>Temperatura (°C)</option>
+                                <option value="ph" {% if variable_comp == 'ph' %}selected{% endif %}>pH</option>
+                                <option value="nivel_agua" {% if variable_comp == 'nivel_agua' %}selected{% endif %}>Nivel de Agua (%)</option>
+                                <option value="nutriente_a" {% if variable_comp == 'nutriente_a' %}selected{% endif %}>Nutriente A</option>
+                                <option value="nutriente_b" {% if variable_comp == 'nutriente_b' %}selected{% endif %}>Nutriente B</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-sm btn-success w-100 fw-bold">
+                                <i class="bi bi-funnel"></i> Comparar
+                            </button>
+                        </div>
+                    </form>
+
+                    {% if resumen_a and resumen_b %}
+                    <div class="row g-3">
+                        <div class="col-lg-5">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Indicador</th>
+                                            <th class="text-center text-primary">{{ resumen_a.fecha_display }}</th>
+                                            <th class="text-center text-success">{{ resumen_b.fecha_display }}</th>
+                                            <th class="text-center">Δ Dif.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td class="fw-semibold">Mediciones</td>
+                                            <td class="text-center">{{ resumen_a.total_mediciones }}</td>
+                                            <td class="text-center">{{ resumen_b.total_mediciones }}</td>
+                                            <td class="text-center text-muted">—</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="fw-semibold">Temperatura (°C)</td>
+                                            <td class="text-center">{{ resumen_a.temperatura|default:"S/D" }}</td>
+                                            <td class="text-center">{{ resumen_b.temperatura|default:"S/D" }}</td>
+                                            <td class="text-center fw-bold">{{ deltas.temperatura|default:"—" }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="fw-semibold">pH</td>
+                                            <td class="text-center">{{ resumen_a.ph|default:"S/D" }}</td>
+                                            <td class="text-center">{{ resumen_b.ph|default:"S/D" }}</td>
+                                            <td class="text-center fw-bold">{{ deltas.ph|default:"—" }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="fw-semibold">Nivel de Agua (%)</td>
+                                            <td class="text-center">{{ resumen_a.nivel_agua|default:"S/D" }}</td>
+                                            <td class="text-center">{{ resumen_b.nivel_agua|default:"S/D" }}</td>
+                                            <td class="text-center fw-bold">{{ deltas.nivel_agua|default:"—" }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="fw-semibold">Nutriente A</td>
+                                            <td class="text-center">{{ resumen_a.nutriente_a|default:"S/D" }}</td>
+                                            <td class="text-center">{{ resumen_b.nutriente_a|default:"S/D" }}</td>
+                                            <td class="text-center fw-bold">{{ deltas.nutriente_a|default:"—" }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="fw-semibold">Nutriente B</td>
+                                            <td class="text-center">{{ resumen_a.nutriente_b|default:"S/D" }}</td>
+                                            <td class="text-center">{{ resumen_b.nutriente_b|default:"S/D" }}</td>
+                                            <td class="text-center fw-bold">{{ deltas.nutriente_b|default:"—" }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="fw-semibold">Estabilidad (%)</td>
+                                            <td class="text-center">{{ resumen_a.estabilidad|default:"S/D" }}{% if resumen_a.estabilidad is not None %}%{% endif %}</td>
+                                            <td class="text-center">{{ resumen_b.estabilidad|default:"S/D" }}{% if resumen_b.estabilidad is not None %}%{% endif %}</td>
+                                            <td class="text-center fw-bold">{{ deltas.estabilidad|default:"—" }}</td>
+                                        </tr>
+                                        <tr>
+                                            <td class="fw-semibold">Alertas del día</td>
+                                            <td class="text-center"><span class="badge bg-secondary">{{ resumen_a.alertas }}</span></td>
+                                            <td class="text-center"><span class="badge bg-secondary">{{ resumen_b.alertas }}</span></td>
+                                            <td class="text-center fw-bold">{{ deltas.alertas|default:"—" }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <div class="col-lg-7">
+                            <div style="height: 270px;">
+                                <canvas id="chartComparadorHistorico"></canvas>
+                            </div>
+                            {% if resumen_a.total_mediciones == 0 and resumen_b.total_mediciones == 0 %}
+                            <p class="text-center text-muted small mt-2 mb-0">
+                                No se encontraron mediciones en ninguna de las dos fechas seleccionadas.
+                            </p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light text-center text-muted mb-0">
+                        Registra al menos un cultivo para utilizar el comparador histórico.
+                    </div>
+                    {% endif %}
                 </div>
             </div>
 
@@ -689,8 +829,12 @@
         </main>
     </div>
 
+    {{ mapa_rm_dispositivos|json_script:"mapa-rm-data" }}
+    {{ comparador_data|json_script:"comparador-data" }}
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
         document.addEventListener("DOMContentLoaded", function() {
             const btnToggle = document.getElementById('btnToggleSidebar');
@@ -731,22 +875,155 @@
                 }
             });
 
-            new Chart(document.getElementById('chartAguaSector'), {
-                type: 'bar',
-                data: {
-                    labels: g.agua_sector_labels.length ? g.agua_sector_labels : ['Sin alertas de agua'],
-                    datasets: [{
-                        label: 'Alertas de Agua',
-                        data: g.agua_sector_data.length ? g.agua_sector_data : [0],
-                        backgroundColor: '#0DCAF0'
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            // =================================================================
+            // 1. MAPA DE LA REGIÓN METROPOLITANA POR COMUNAS (RED DE AGUA)
+            // =================================================================
+            const dispositivosRM = JSON.parse(document.getElementById('mapa-rm-data').textContent);
+            const COLORES = { verde: '#10B981', amarillo: '#F59E0B', rojo: '#EF4444', sin_datos: '#94A3B8' };
+            const ETIQUETAS = {
+                verde: 'Bien',
+                amarillo: 'Alerta',
+                rojo: 'Problemas de la red de agua',
+                sin_datos: 'Sin torres monitoreadas'
+            };
+            const PRIORIDAD = { sin_datos: 0, verde: 1, amarillo: 2, rojo: 3 };
+
+            const map = L.map('mapaRmAgua').setView([-33.45, -70.66], 10);
+            L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+                maxZoom: 18,
+                subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+                attribution: '&copy; Google Maps'
+            }).addTo(map);
+
+            const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+            function puntoEnAnillo(lng, lat, ring) {
+                let inside = false;
+                for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                    const xi = ring[i][0], yi = ring[i][1];
+                    const xj = ring[j][0], yj = ring[j][1];
+                    const intersect = ((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+                    if (intersect) inside = !inside;
+                }
+                return inside;
+            }
+
+            function puntoEnFeature(lng, lat, geom) {
+                if (!geom) return false;
+                if (geom.type === 'Polygon') return puntoEnAnillo(lng, lat, geom.coordinates[0]);
+                if (geom.type === 'MultiPolygon') return geom.coordinates.some(poly => puntoEnAnillo(lng, lat, poly[0]));
+                return false;
+            }
+
+            // Marcadores de respaldo para torres con GPS
+            dispositivosRM.forEach(d => {
+                if (d.lat !== null && d.lng !== null) {
+                    L.circleMarker([d.lat, d.lng], {
+                        radius: 8,
+                        fillColor: COLORES[d.estado],
+                        color: '#004D40',
+                        weight: 2,
+                        fillOpacity: 0.9
+                    }).bindPopup(
+                        `<strong>${d.nombre}</strong><br>` +
+                        `Estado: <b>${ETIQUETAS[d.estado]}</b><br>` +
+                        `Alertas agua activas: ${d.alertas_agua}<br>` +
+                        `Último nivel agua: ${d.ultimo_agua !== null ? d.ultimo_agua + '%' : 'S/D'}`
+                    ).addTo(map);
                 }
             });
+
+            fetch("{% static 'geo/rm_comunas.geojson' %}")
+                .then(r => { if (!r.ok) throw new Error('GeoJSON no encontrado'); return r.json(); })
+                .then(geojson => {
+                    L.geoJSON(geojson, {
+                        style: (feature) => {
+                            const nombreComuna = feature.properties.Comuna || feature.properties.NOM_COM || feature.properties.comuna || feature.properties.name || '';
+                            const nCom = norm(nombreComuna);
+                            let peor = 'sin_datos';
+
+                            dispositivosRM.forEach(d => {
+                                const matchGPS = (d.lat !== null && d.lng !== null) && puntoEnFeature(d.lng, d.lat, feature.geometry);
+                                const matchTxt = nCom && (norm(d.nombre).includes(nCom) || norm(d.direccion).includes(nCom));
+                                if (matchGPS || matchTxt) {
+                                    if (PRIORIDAD[d.estado] > PRIORIDAD[peor]) peor = d.estado;
+                                }
+                            });
+
+                            return {
+                                fillColor: COLORES[peor],
+                                weight: 1.3,
+                                opacity: 1,
+                                color: '#004D40',
+                                fillOpacity: peor === 'sin_datos' ? 0.18 : 0.62
+                            };
+                        },
+                        onEachFeature: (feature, layer) => {
+                            const nombreComuna = feature.properties.Comuna || feature.properties.NOM_COM || feature.properties.comuna || feature.properties.name || 'Comuna RM';
+                            const nCom = norm(nombreComuna);
+                            const torres = dispositivosRM.filter(d => {
+                                const matchGPS = (d.lat !== null && d.lng !== null) && puntoEnFeature(d.lng, d.lat, feature.geometry);
+                                const matchTxt = nCom && (norm(d.nombre).includes(nCom) || norm(d.direccion).includes(nCom));
+                                return matchGPS || matchTxt;
+                            });
+                            let peor = 'sin_datos';
+                            let alertas = 0;
+                            torres.forEach(d => {
+                                alertas += d.alertas_agua;
+                                if (PRIORIDAD[d.estado] > PRIORIDAD[peor]) peor = d.estado;
+                            });
+                            layer.bindPopup(
+                                `<strong>Comuna: ${nombreComuna}</strong><br>` +
+                                `Estado red de agua: <b>${ETIQUETAS[peor]}</b><br>` +
+                                (torres.length ? `Torres: ${torres.length} | Alertas activas: ${alertas}` : 'Sin dispositivos asignados')
+                            );
+                        }
+                    }).addTo(map);
+                })
+                .catch(() => console.warn('Coloca static/geo/rm_comunas.geojson para pintar los polígonos por comuna.'));
+
+            // =================================================================
+            // 2. GRÁFICO COMPARADOR HISTÓRICO (FECHA A vs. FECHA B)
+            // =================================================================
+            const comp = JSON.parse(document.getElementById('comparador-data').textContent);
+            const canvasComp = document.getElementById('chartComparadorHistorico');
+            if (canvasComp) {
+                new Chart(canvasComp, {
+                    type: 'line',
+                    data: {
+                        labels: comp.labels_horas,
+                        datasets: [
+                            {
+                                label: `Fecha 1 (${comp.fecha_a})`,
+                                data: comp.serie_a,
+                                borderColor: '#0D6EFD',
+                                backgroundColor: 'rgba(13, 110, 253, 0.12)',
+                                spanGaps: true,
+                                tension: 0.3,
+                                fill: false
+                            },
+                            {
+                                label: `Fecha 2 (${comp.fecha_b})`,
+                                data: comp.serie_b,
+                                borderColor: '#00BFA5',
+                                backgroundColor: 'rgba(0, 191, 165, 0.12)',
+                                spanGaps: true,
+                                tension: 0.3,
+                                fill: false
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        scales: {
+                            x: { title: { display: true, text: 'Hora del día (00:00 - 23:00)' } },
+                            y: { beginAtZero: false }
+                        }
+                    }
+                });
+            }
         });
     </script>
 </body>

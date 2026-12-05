@@ -1,3 +1,8 @@
 {
-    "python-envs.defaultEnvManager": "ms-python.python:system"
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "terminal.integrated.cursorStyle": "line",
+    "terminal.integrated.cursorStyleInactive": "line",
+    "editor.fontSize": 14,
+    "terminal.integrated.fontSize": 13,
+    "terminal.integrated.fontFamily": ""
 }
