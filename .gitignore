@@ -12,7 +12,8 @@
 .swiftpm/
 migrate_working_dir/
 .env
-locustfile.py 
+locustfile.py
+.coverage
 
 # IntelliJ related
 *.iml

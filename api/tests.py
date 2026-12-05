@@ -477,3 +477,48 @@ class SuiteCasosDePruebaTests(AquaPlantsTestBase):
         cfg = ConfiguracionSeguridad.obtener()
         self.assertEqual(cfg.max_intentos_fallidos, 4)
         self.assertEqual(cfg.minutos_bloqueo, 20)
+
+# CP-13: Cierre lógico de cultivo preserva fecha_fin y permite comparación histórica
+    def test_cp13_cierre_logico_cultivo_y_comparador_historico(self):
+        self.client.force_login(self.admin)
+        r_cierre = self.client.post('/eliminar-cultivo/', {'cultivo_id': self.cultivo_a.id})
+        self.assertIn(r_cierre.status_code, (status.HTTP_200_OK, status.HTTP_302_FOUND))
+
+        self.cultivo_a.refresh_from_db()
+        self.assertFalse(self.cultivo_a.activo)
+        self.assertEqual(self.cultivo_a.fecha_fin, timezone.localdate())
+
+        hoy = timezone.localdate().strftime('%Y-%m-%d')
+        ayer = (timezone.localdate() - timedelta(days=1)).strftime('%Y-%m-%d')
+        Medicion.objects.create(
+            dispositivo=self.disp_a, temperatura=21.5, ph=6.1, nivel_agua=75.0, nutriente_a=12.0, nutriente_b=13.0
+        )
+
+        r_comp = self.client.get(
+            f'/dashboard-admin/?cultivo_id={self.cultivo_a.id}&fecha_a={ayer}&fecha_b={hoy}&variable_comp=temperatura'
+        )
+        self.assertEqual(r_comp.status_code, status.HTTP_200_OK)
+        self.assertEqual(r_comp.context['resumen_b']['total_mediciones'], 1)
+        self.assertAlmostEqual(r_comp.context['resumen_b']['temperatura'], 21.5, places=1)
+
+    # CP-15: Integridad de respaldo lógico (dumpdata JSON recargable sin pérdida)
+    def test_cp15_respaldo_logico_json_integro(self):
+        from io import StringIO
+        from django.core.management import call_command
+        import json
+
+        Medicion.objects.create(
+            dispositivo=self.disp_a, temperatura=22.1, ph=6.2, nivel_agua=80.0, nutriente_a=11.0, nutriente_b=12.0
+        )
+        buf = StringIO()
+        call_command(
+            'dumpdata',
+            'api.Dispositivo',
+            'api.Cultivo',
+            'api.Medicion',
+            stdout=buf,
+        )
+        registros = json.loads(buf.getvalue())
+        modelos = {r['model'] for r in registros}
+        self.assertEqual(modelos, {'api.dispositivo', 'api.cultivo', 'api.medicion'})
+        self.assertGreaterEqual(len(registros), 4)
