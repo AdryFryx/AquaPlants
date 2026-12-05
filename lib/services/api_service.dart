@@ -59,6 +59,30 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> solicitarResetPassword(String email) async {
+    try {
+      final response = await http
+          .post(
+            Uri.parse('$baseUrl/password-reset/'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'email': email.trim()}),
+          )
+          .timeout(_timeout);
+
+      final body = jsonDecode(response.body);
+      final mensaje = body['detail']?.toString() ?? 'Solicitud procesada.';
+      return {
+        'ok': response.statusCode == 200,
+        'mensaje': mensaje,
+      };
+    } catch (_) {
+      return {
+        'ok': false,
+        'mensaje': 'Error de conexión. Verifica tu internet e intenta nuevamente.',
+      };
+    }
+  }
+
   /// CERRAR SESIÓN
   Future<void> logout() async {
     await _storage.delete(key: _keyAccess);

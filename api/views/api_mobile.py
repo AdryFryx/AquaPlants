@@ -2,6 +2,7 @@ import math
 import logging
 from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import viewsets, status
@@ -10,12 +11,14 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from django.contrib.auth.forms import PasswordResetForm
 
 from ..models import Dispositivo, Medicion, ReglaUmbral, AlertaGenerada, InformeFalla, Cultivo
 from ..serializers import DispositivoSerializer, MedicionSerializer, RegistroSerializer
 from ..services.alertas import procesar_medicion_y_alertas
 from ..services.auditoria import registrar_auditoria
-from ..services.seguridad import verificar_bloqueo, registrar_fallo_login, limpiar_fallos_login
+from ..services.seguridad import verificar_bloqueo, registrar_fallo_login, limpiar_fallos_login, verificar_limite_reset
 from ..permissions import SoloLecturaOAdministrador
 
 logger = logging.getLogger(__name__)
@@ -105,6 +108,62 @@ class LoginJWTView(TokenObtainPairView):
                     status=status.HTTP_423_LOCKED,
                 )
         return response
+
+class SolicitarResetPasswordAPIView(APIView):
+    """Endpoint REST blindado para recuperación de contraseña desde la app Flutter."""
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'password_reset'
+
+    def post(self, request):
+        email = str(request.data.get('email', '')).strip().lower()
+        form = PasswordResetForm({'email': email})
+        if not form.is_valid():
+            return Response(
+                {'detail': 'Ingresa un correo electrónico válido.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ip = (
+            request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip()
+            or request.META.get('REMOTE_ADDR', '')
+        )
+        if not verificar_limite_reset(ip, email):
+            registrar_auditoria(
+                accion='PASSWORD_RESET_BLOCKED',
+                modelo='AuthMobile',
+                objeto_id=email,
+                detalle=f'Límite de reset excedido en App Móvil desde IP {ip}',
+                request=request,
+            )
+            return Response(
+                {'detail': 'Demasiadas solicitudes. Intenta nuevamente en 15 minutos.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        try:
+            form.save(
+                request=request,
+                use_https=request.is_secure() or not settings.DEBUG,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+            )
+        except Exception:
+            return Response(
+                {'detail': 'No pudimos enviar el correo en este momento. Intenta más tarde.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        registrar_auditoria(
+            accion='PASSWORD_RESET_REQ',
+            modelo='AuthMobile',
+            objeto_id=email,
+            detalle=f'Solicitud de restablecimiento desde App Móvil para {email}',
+            request=request,
+        )
+        return Response(
+            {'detail': 'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.'},
+            status=status.HTTP_200_OK,
+        )
 
 @api_view(['POST'])
 @permission_classes([AllowAny])

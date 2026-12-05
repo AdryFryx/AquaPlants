@@ -8,6 +8,7 @@ from .api_mobile import (
     reportar_falla_cliente,
     mis_cultivos,
     LoginJWTView,
+    SolicitarResetPasswordAPIView
 )
 from .web_auth import login_web, logout_web, solicitar_reset_password
 from .web_supervisor import resolver_informe

@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 
 from ..permissions import es_administrador, es_supervisor
 from ..services.auditoria import registrar_auditoria
-from ..services.seguridad import verificar_bloqueo, registrar_fallo_login, limpiar_fallos_login
+from ..services.seguridad import verificar_bloqueo, registrar_fallo_login, limpiar_fallos_login, verificar_limite_reset
 
 
 def login_web(request):
@@ -68,11 +68,7 @@ def login_web(request):
 
 @require_POST
 def solicitar_reset_password(request):
-    """
-    Endpoint AJAX usado por el modal "¿Olvidaste tu contraseña?" del login web.
-    Envía el correo de restablecimiento con el flujo seguro de Django (token de un solo uso).
-    Siempre responde con un mensaje genérico para no revelar si el correo existe.
-    """
+    """Endpoint AJAX blindado para restablecimiento de contraseña desde el login web."""
     form = PasswordResetForm(request.POST)
     if not form.is_valid():
         return JsonResponse(
@@ -80,10 +76,43 @@ def solicitar_reset_password(request):
             status=400,
         )
 
-    form.save(
+    email = form.cleaned_data['email'].strip().lower()
+    ip = (
+        request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip()
+        or request.META.get('REMOTE_ADDR', '')
+    )
+
+    if not verificar_limite_reset(ip, email):
+        registrar_auditoria(
+            accion='PASSWORD_RESET_BLOCKED',
+            modelo='AuthWeb',
+            objeto_id=email,
+            detalle=f'Límite de solicitudes de restablecimiento excedido desde IP {ip}',
+            request=request,
+        )
+        return JsonResponse(
+            {'ok': False, 'error': 'Has realizado demasiadas solicitudes. Intenta nuevamente en 15 minutos.'},
+            status=429,
+        )
+
+    try:
+        form.save(
+            request=request,
+            use_https=request.is_secure() or not settings.DEBUG,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+        )
+    except Exception:
+        return JsonResponse(
+            {'ok': False, 'error': 'No pudimos enviar el correo en este momento. Intenta más tarde.'},
+            status=503,
+        )
+
+    registrar_auditoria(
+        accion='PASSWORD_RESET_REQ',
+        modelo='AuthWeb',
+        objeto_id=email,
+        detalle=f'Solicitud de restablecimiento procesada para {email}',
         request=request,
-        use_https=request.is_secure(),
-        from_email=settings.DEFAULT_FROM_EMAIL,
     )
 
     return JsonResponse({

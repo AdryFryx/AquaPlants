@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'services/api_service.dart';
 import 'screens/home.dart';
+
 void main() {
   runApp(const AquaPlantsApp());
 }
@@ -15,7 +16,7 @@ class AquaPlantsApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF00BFA5), // Verde agua (hidroponía)
+          seedColor: const Color(0xFF00BFA5),
           brightness: Brightness.light,
         ),
         useMaterial3: true,
@@ -56,18 +57,19 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _isLoading = false;
 
-Future<void> _iniciarSesion() async {
-    // Validamos que los campos no estén vacíos
+  Future<void> _iniciarSesion() async {
     if (_emailController.text.isEmpty || _passwordController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ingresa tu correo y contraseña'), backgroundColor: Colors.red),
+        const SnackBar(
+          content: Text('Ingresa tu correo y contraseña'),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
 
     setState(() => _isLoading = true);
-    
-    // Instanciamos el servicio y hacemos la llamada real HTTP
+
     final apiService = ApiService();
     final errorMsg = await apiService.login(
       _emailController.text,
@@ -87,6 +89,126 @@ Future<void> _iniciarSesion() async {
         SnackBar(content: Text(errorMsg), backgroundColor: Colors.red),
       );
     }
+  }
+
+  void _mostrarDialogoResetPassword() {
+    final emailCtrl = TextEditingController(
+      text: _emailController.text.contains('@')
+          ? _emailController.text.trim()
+          : '',
+    );
+    bool enviando = false;
+    String? mensajeError;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (ctx, setStateDialog) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: const Text(
+                'Restablecer contraseña',
+                style: TextStyle(
+                  color: Color(0xFF004D40),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Ingresa tu correo y te enviaremos un enlace para crear una nueva contraseña.',
+                    style: TextStyle(fontSize: 13, color: Colors.black54),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Correo Electrónico',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.email_outlined),
+                    ),
+                  ),
+                  if (mensajeError != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      mensajeError!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: enviando
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancelar'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00BFA5),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: enviando
+                      ? null
+                      : () async {
+                          final correo = emailCtrl.text.trim();
+                          if (correo.isEmpty || !correo.contains('@')) {
+                            setStateDialog(
+                              () => mensajeError = 'Ingresa un correo válido.',
+                            );
+                            return;
+                          }
+                          setStateDialog(() {
+                            enviando = true;
+                            mensajeError = null;
+                          });
+
+                          final res =
+                              await ApiService().solicitarResetPassword(correo);
+
+                          if (!dialogContext.mounted) return;
+                          final msg = res['mensaje']?.toString() ??
+                              'Solicitud procesada.';
+                          if (res['ok'] == true) {
+                            Navigator.of(dialogContext).pop();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(msg),
+                                  backgroundColor: const Color(0xFF004D40),
+                                ),
+                              );
+                            }
+                          } else {
+                            setStateDialog(() {
+                              enviando = false;
+                              mensajeError = msg;
+                            });
+                          }
+                        },
+                  child: enviando
+                      ? const SizedBox(
+                          height: 16,
+                          width: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Enviar enlace'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -110,7 +232,11 @@ Future<void> _iniciarSesion() async {
               const SizedBox(height: 16),
               const Text(
                 'AquaPlants',
-                style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Color(0xFF004D40)),
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF004D40),
+                ),
               ),
               const Text(
                 'Telemetría Hidropónica IoT',
@@ -157,9 +283,29 @@ Future<void> _iniciarSesion() async {
                       ? const SizedBox(
                           width: 24,
                           height: 24,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
                         )
-                      : const Text('Iniciar Sesión', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      : const Text(
+                          'Iniciar Sesión',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: _mostrarDialogoResetPassword,
+                child: const Text(
+                  '¿Olvidaste tu contraseña?',
+                  style: TextStyle(
+                    color: Color(0xFF00695C),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],

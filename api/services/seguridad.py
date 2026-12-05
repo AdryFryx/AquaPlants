@@ -1,5 +1,6 @@
 from datetime import timedelta
 from django.utils import timezone
+from django.core.cache import cache
 from ..models import ConfiguracionSeguridad, ControlBloqueoLogin
 
 
@@ -45,3 +46,23 @@ def limpiar_fallos_login(username):
         intentos_fallidos=0,
         bloqueado_hasta=None
     )
+
+def verificar_limite_reset(ip_cliente, email, max_intentos=3, ventana_segundos=900):
+    """
+    Limita solicitudes de restablecimiento por IP y por correo (defecto: 3 cada 15 min).
+    Retorna True si está permitido, False si excedió el límite.
+    """
+    email_norm = (email or '').strip().lower()
+    claves = [
+        f"pwd_reset_ip:{ip_cliente or 'desconocida'}",
+        f"pwd_reset_email:{email_norm}",
+    ]
+    for clave in claves:
+        actual = cache.get(clave, 0)
+        if actual >= max_intentos:
+            return False
+
+    for clave in claves:
+        actual = cache.get(clave, 0)
+        cache.set(clave, actual + 1, timeout=ventana_segundos)
+    return True

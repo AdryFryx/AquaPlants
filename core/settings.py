@@ -114,12 +114,6 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
-
 # =====================================================
 # CORS, CSRF, DRF Y AUTENTICACIÓN
 # =====================================================
@@ -159,6 +153,7 @@ REST_FRAMEWORK = {
         'user': '200/minute',
         'login': '5/minute',
         'registro': '5/hour',
+        'password_reset': '3/hour',
     },
 }
 
@@ -183,11 +178,23 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
-EMAIL_BACKEND = os.getenv(
+# =====================================================
+# CORREO ELECTRÓNICO REAL (SMTP) Y SEGURIDAD DE RESET
+# =====================================================
+EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',
-    'django.core.mail.backends.console.EmailBackend'
+    'django.core.mail.backends.console.EmailBackend',  # Consola en local si no defines SMTP
 )
-DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'soporte@aquaplants.cl')
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes')
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'soporte@aquaplants.cl')
+EMAIL_TIMEOUT = 10  # Evita que Gunicorn se quede colgado si el servidor SMTP tarda
+
+# El enlace de restablecimiento expira en 30 minutos (Django por defecto da 3 días)
+PASSWORD_RESET_TIMEOUT = 1800
 
 # =====================================================
 # BASE DE DATOS EN MEMORIA PARA TESTS / CI
@@ -200,3 +207,4 @@ if 'test' in sys.argv:
         }
     }
     REST_FRAMEWORK['DEFAULT_THROTTLE_CLASSES'] = ()
+    EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
