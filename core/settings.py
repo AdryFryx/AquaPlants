@@ -183,7 +183,7 @@ if not DEBUG:
 # =====================================================
 EMAIL_BACKEND = os.environ.get(
     'EMAIL_BACKEND',
-    'django.core.mail.backends.console.EmailBackend',  # Consola en local si no defines SMTP
+    'api.email_backend.BrevoEmailBackend',  # Consola en local si no defines SMTP
 )
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
