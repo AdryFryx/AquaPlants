@@ -13,6 +13,8 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.contrib.auth.forms import PasswordResetForm
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 
 from ..models import Dispositivo, Medicion, ReglaUmbral, AlertaGenerada, InformeFalla, Cultivo
 from ..serializers import DispositivoSerializer, MedicionSerializer, RegistroSerializer
@@ -83,17 +85,9 @@ class LoginJWTView(TokenObtainPairView):
                 status=status.HTTP_423_LOCKED,
             )
 
-        response = super().post(request, *args, **kwargs)
-        if response.status_code == 200:
-            limpiar_fallos_login(username)
-            registrar_auditoria(
-                accion='LOGIN_OK',
-                modelo='AuthJWT',
-                objeto_id=username,
-                detalle=f'Inicio de sesión JWT exitoso para @{username}',
-                request=request,
-            )
-        else:
+        try:
+            response = super().post(request, *args, **kwargs)
+        except (AuthenticationFailed, InvalidToken, TokenError):
             se_bloqueo, dato = registrar_fallo_login(username)
             registrar_auditoria(
                 accion='LOGIN_FAIL',
@@ -107,6 +101,16 @@ class LoginJWTView(TokenObtainPairView):
                     {'detail': f'Cuenta bloqueada por {dato} minuto(s) por exceso de intentos fallidos.'},
                     status=status.HTTP_423_LOCKED,
                 )
+            raise
+
+        limpiar_fallos_login(username)
+        registrar_auditoria(
+            accion='LOGIN_OK',
+            modelo='AuthJWT',
+            objeto_id=username,
+            detalle=f'Inicio de sesión JWT exitoso para @{username}',
+            request=request,
+        )
         return response
 
 class SolicitarResetPasswordAPIView(APIView):

@@ -2,6 +2,7 @@ import hmac
 import os
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
@@ -16,18 +17,16 @@ from ..services.auditoria import registrar_auditoria
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def recibir_datos_esp32(request):
-    api_key_esperada = os.environ.get('IOT_API_KEY', 'AQUAPLANTS_IOT_SECRET_2026')
-    api_key_recibida = request.headers.get('X-API-KEY', '')
-
-    if not api_key_recibida or not hmac.compare_digest(api_key_recibida, api_key_esperada):
+    api_key_recibida = request.headers.get('X-API-KEY', '').strip()
+    if not api_key_recibida:
         registrar_auditoria(
             accion='LOGIN_FAIL',
             modelo='TelemetriaIoT',
-            detalle='Intento de ingesta IoT con X-API-KEY inválida o ausente.',
+            detalle='Intento de ingesta IoT sin cabecera X-API-KEY.',
             request=request,
         )
         return Response(
-            {'error': 'No autorizado. API Key incorrecta.'},
+            {'error': 'No autorizado. API Key ausente.'},
             status=status.HTTP_401_UNAUTHORIZED
         )
 
@@ -49,6 +48,28 @@ def recibir_datos_esp32(request):
             status=status.HTTP_404_NOT_FOUND
         )
 
+    # Valida la clave API individual del dispositivo (con respaldo en IOT_API_KEY de entorno)
+    api_key_global = os.environ.get('IOT_API_KEY', '')
+    clave_individual_ok = bool(dispositivo.api_key) and hmac.compare_digest(
+        api_key_recibida, dispositivo.api_key
+    )
+    clave_global_ok = bool(api_key_global) and hmac.compare_digest(
+        api_key_recibida, api_key_global
+    )
+
+    if not (clave_individual_ok or clave_global_ok):
+        registrar_auditoria(
+            accion='LOGIN_FAIL',
+            modelo='TelemetriaIoT',
+            objeto_id=str(dispositivo.id),
+            detalle=f'Intento de ingesta IoT con X-API-KEY inválida para MAC {mac}.',
+            request=request,
+        )
+        return Response(
+            {'error': 'No autorizado. API Key incorrecta.'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
     # Idempotencia: si el paquete ya fue procesado en un reintento offline, no se duplica
     idempotency_key = datos.get('idempotency_key')
     if idempotency_key:
@@ -64,6 +85,10 @@ def recibir_datos_esp32(request):
             )
 
     with transaction.atomic():
+        dispositivo.ultima_comunicacion = timezone.now()
+        dispositivo.estado_conexion = True
+        dispositivo.save(update_fields=['ultima_comunicacion', 'estado_conexion'])
+
         medicion = Medicion.objects.create(
             dispositivo=dispositivo,
             temperatura=datos['temperatura'],
