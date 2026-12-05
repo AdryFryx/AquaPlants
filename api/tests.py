@@ -522,3 +522,42 @@ class SuiteCasosDePruebaTests(AquaPlantsTestBase):
         modelos = {r['model'] for r in registros}
         self.assertEqual(modelos, {'api.dispositivo', 'api.cultivo', 'api.medicion'})
         self.assertGreaterEqual(len(registros), 4)
+
+    def test_web_supervisor_dashboard_tendencias_y_resolver_ticket(self):
+        from django.contrib.auth.models import Group, User
+
+        grupo_sup, _ = Group.objects.get_or_create(name='SUPERVISOR')
+        supervisor = User.objects.create_user(
+            username='sup_test',
+            email='sup@test.cl',
+            password='Password123!',
+            first_name='Super',
+            last_name='Visor',
+        )
+        supervisor.groups.add(grupo_sup)
+
+        inf = InformeFalla.objects.create(
+            dispositivo=self.disp_a,
+            administrador_creador=self.admin,
+            supervisor_asignado=supervisor,
+            descripcion='Caída de nivel de agua',
+            estado='PENDIENTE',
+        )
+        Medicion.objects.create(
+            dispositivo=self.disp_a, temperatura=24.0, ph=6.3, nivel_agua=40.0, nutriente_a=10.0, nutriente_b=11.0
+        )
+
+        self.client.force_login(supervisor)
+        r_dash = self.client.get(f'/dashboard-admin/?dias=7&disp_id={self.disp_a.id}')
+        self.assertEqual(r_dash.status_code, status.HTTP_200_OK)
+        self.assertEqual(r_dash.context['total_pendientes'], 1)
+        self.assertIn('tendencia_supervisor', r_dash.context)
+
+        r_res = self.client.post('/resolver-informe/', {
+            'informe_id': inf.id,
+            'comentario': 'Se purgó la bomba y se restableció el flujo.',
+        })
+        self.assertIn(r_res.status_code, (status.HTTP_200_OK, status.HTTP_302_FOUND))
+        inf.refresh_from_db()
+        self.assertEqual(inf.estado, 'RESUELTO')
+        self.assertIsNotNone(inf.fecha_resolucion)

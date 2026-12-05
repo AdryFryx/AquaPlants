@@ -1,13 +1,14 @@
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db.models import Count
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from ..models import InformeFalla, Medicion, AlertaGenerada
+from ..models import InformeFalla, Medicion, AlertaGenerada, Dispositivo
 from ..permissions import es_administrador, es_supervisor
 from ..services.auditoria import registrar_auditoria
 
@@ -16,16 +17,24 @@ def render_dashboard_supervisor(request):
     usuario_actual = request.user
     dias_param = request.GET.get('dias', '')
     dias_filtro = int(dias_param) if dias_param in ('1', '7', '30') else None
+    fecha_desde = request.GET.get('fecha_desde', '').strip()
+    fecha_hasta = request.GET.get('fecha_hasta', '').strip()
 
     informes = InformeFalla.objects.filter(
         supervisor_asignado=usuario_actual,
         estado='PENDIENTE'
     ).select_related('dispositivo', 'dispositivo__usuario_encargado', 'administrador_creador')
 
-    informes_resueltos = InformeFalla.objects.filter(
+    informes_resueltos_qs = InformeFalla.objects.filter(
         supervisor_asignado=usuario_actual,
         estado='RESUELTO'
-    ).select_related('dispositivo').order_by('-fecha_resolucion')[:15]
+    ).select_related('dispositivo').order_by('-fecha_resolucion')
+
+    informes_resueltos = list(informes_resueltos_qs[:15])
+    total_pendientes = informes.count()
+    total_resueltos = informes_resueltos_qs.count()
+    total_tickets = total_pendientes + total_resueltos
+    tasa_resolucion = round((total_resueltos / total_tickets) * 100, 1) if total_tickets else 100.0
 
     # Tiempo promedio de resolución en horas
     tiempos = [
@@ -35,25 +44,67 @@ def render_dashboard_supervisor(request):
     ]
     tiempo_promedio_hrs = round(sum(tiempos) / len(tiempos), 1) if tiempos else 0.0
 
-    # Alertas activas en los dispositivos asignados al supervisor
-    dispositivos_ids = list(informes.values_list('dispositivo_id', flat=True).distinct())
+    # Dispositivos históricos + pendientes asignados al supervisor
+    dispositivos_ids = list(
+        InformeFalla.objects.filter(supervisor_asignado=usuario_actual)
+        .values_list('dispositivo_id', flat=True)
+        .distinct()
+    )
+    dispositivos_asignados = list(Dispositivo.objects.filter(id__in=dispositivos_ids))
+
     alertas_activas = AlertaGenerada.objects.filter(
         medicion__dispositivo_id__in=dispositivos_ids,
         resuelta=False
     ).select_related('medicion__dispositivo').order_by('-fecha_alerta')[:10]
 
+    # Distribución de alertas por variable (para decisiones de mantenimiento preventivo)
+    alertas_por_var_qs = (
+        AlertaGenerada.objects.filter(medicion__dispositivo_id__in=dispositivos_ids)
+        .values('variable')
+        .annotate(total=Count('id'))
+        .order_by('-total')
+    )
+    mapa_vars = {
+        'TEMP': 'Temperatura',
+        'PH': 'pH',
+        'AGUA': 'Nivel Agua',
+        'NUT_A': 'Nutriente A',
+        'NUT_B': 'Nutriente B',
+    }
+    alertas_var_labels = [mapa_vars.get(a['variable'], a['variable']) for a in alertas_por_var_qs]
+    alertas_var_data = [a['total'] for a in alertas_por_var_qs]
+
+    # Filtro de fechas personalizadas (opcional)
+    dt_desde = dt_hasta = None
+    try:
+        if fecha_desde:
+            dt_desde = datetime.strptime(fecha_desde, '%Y-%m-%d').date()
+        if fecha_hasta:
+            dt_hasta = datetime.strptime(fecha_hasta, '%Y-%m-%d').date()
+    except ValueError:
+        dt_desde = dt_hasta = None
+
+    def _filtrar_mediciones(dispositivo, limite=30):
+        qs = Medicion.objects.filter(dispositivo=dispositivo)
+        if dt_desde:
+            qs = qs.filter(timestamp__date__gte=dt_desde)
+        if dt_hasta:
+            qs = qs.filter(timestamp__date__lte=dt_hasta)
+        if not dt_desde and not dt_hasta:
+            if dias_filtro:
+                qs = qs.filter(timestamp__gte=timezone.now() - timedelta(days=dias_filtro))
+            else:
+                limite = 15
+        meds = list(qs.order_by('-timestamp')[:limite])
+        meds.reverse()
+        return meds
+
+    # Datos para los modales de análisis por ticket
     datos_graficos = {}
     for informe in informes:
-        qs = Medicion.objects.filter(dispositivo=informe.dispositivo)
-        if dias_filtro:
-            qs = qs.filter(timestamp__gte=timezone.now() - timedelta(days=dias_filtro))
-            mediciones = list(qs.order_by('-timestamp')[:30])
-        else:
-            mediciones = list(qs.order_by('-timestamp')[:15])
-        mediciones.reverse()
-
-        datos_graficos[informe.id] = {
-            'etiquetas': [m.timestamp.strftime('%d/%m %H:%M') if dias_filtro else m.timestamp.strftime('%H:%M') for m in mediciones],
+        mediciones = _filtrar_mediciones(informe.dispositivo)
+        datos_graficos[str(informe.id)] = {
+            'etiquetas': [m.timestamp.strftime('%d/%m %H:%M') for m in mediciones],
             'temperatura': [m.temperatura if m.temperatura is not None else 0 for m in mediciones],
             'ph': [m.ph if m.ph is not None else 0 for m in mediciones],
             'agua': [m.nivel_agua if m.nivel_agua is not None else 0 for m in mediciones],
@@ -61,16 +112,39 @@ def render_dashboard_supervisor(request):
             'nutriente_b': [m.nutriente_b if m.nutriente_b is not None else 0 for m in mediciones],
         }
 
+    # Tendencia consolidada de la torre seleccionada en el panel principal
+    disp_sel_id = request.GET.get('disp_id')
+    disp_sel = next((d for d in dispositivos_asignados if str(d.id) == str(disp_sel_id)), None)
+    if disp_sel is None and dispositivos_asignados:
+        disp_sel = dispositivos_asignados[0]
+
+    meds_tendencia = _filtrar_mediciones(disp_sel, limite=40) if disp_sel else []
+    tendencia_supervisor = {
+        'dispositivo': disp_sel.nombre_instalacion if disp_sel else 'Sin torre asignada',
+        'etiquetas': [m.timestamp.strftime('%d/%m %H:%M') for m in meds_tendencia],
+        'temperatura': [m.temperatura if m.temperatura is not None else 0 for m in meds_tendencia],
+        'ph': [m.ph if m.ph is not None else 0 for m in meds_tendencia],
+        'agua': [m.nivel_agua if m.nivel_agua is not None else 0 for m in meds_tendencia],
+        'alertas_labels': alertas_var_labels,
+        'alertas_data': alertas_var_data,
+    }
+
     contexto = {
         'rol': 'Supervisor',
         'informes_pendientes': informes,
         'informes_resueltos': informes_resueltos,
         'alertas_activas': alertas_activas,
-        'total_pendientes': informes.count(),
-        'total_resueltos': InformeFalla.objects.filter(supervisor_asignado=usuario_actual, estado='RESUELTO').count(),
+        'dispositivos_asignados': dispositivos_asignados,
+        'disp_sel': disp_sel,
+        'total_pendientes': total_pendientes,
+        'total_resueltos': total_resueltos,
+        'tasa_resolucion': tasa_resolucion,
         'tiempo_promedio_hrs': tiempo_promedio_hrs,
         'dias_filtro': dias_param,
-        'datos_graficos_json': json.dumps(datos_graficos),
+        'fecha_desde': fecha_desde,
+        'fecha_hasta': fecha_hasta,
+        'datos_graficos': datos_graficos,
+        'tendencia_supervisor': tendencia_supervisor,
     }
     return render(request, 'api/dashboard_supervisor.html', contexto)
 
