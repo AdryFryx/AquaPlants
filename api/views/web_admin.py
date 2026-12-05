@@ -1,11 +1,12 @@
 import json
+from datetime import datetime, timedelta
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User, Group
 from django.contrib import messages
 from django.views.decorators.http import require_POST
-from django.db.models import Count, Avg
+from django.db.models import Count, Avg, Q
 from django.utils import timezone
 
 from ..models import Dispositivo, Medicion, InformeFalla, Cultivo, AlertaGenerada, ConfiguracionSeguridad 
@@ -14,6 +15,73 @@ from ..services.auditoria import registrar_auditoria
 from .web_supervisor import render_dashboard_supervisor
 from .presets import PLANTACIONES_PRESETS, aplicar_preset_a_cultivo, obtener_especie_base
 
+def _resumen_dia_cultivo(cultivo, fecha_obj):
+    """Calcula KPIs diarios, estabilidad y serie por hora (00:00-23:00) para una fecha exacta."""
+    mediciones = list(
+        Medicion.objects.filter(
+            dispositivo=cultivo.dispositivo,
+            timestamp__date=fecha_obj,
+        ).order_by('timestamp')
+    )
+    total = len(mediciones)
+    alertas_dia = AlertaGenerada.objects.filter(
+        medicion__dispositivo=cultivo.dispositivo,
+        fecha_alerta__date=fecha_obj,
+    ).count()
+
+    reglas = {r.variable: (r.rango_minimo, r.rango_maximo) for r in cultivo.reglas.all()}
+    horas = {h: {'temperatura': [], 'ph': [], 'nivel_agua': [], 'nutriente_a': [], 'nutriente_b': []} for h in range(24)}
+
+    estables = 0
+    for m in mediciones:
+        hora = timezone.localtime(m.timestamp).hour if timezone.is_aware(m.timestamp) else m.timestamp.hour
+        for campo in ('temperatura', 'ph', 'nivel_agua', 'nutriente_a', 'nutriente_b'):
+            val = getattr(m, campo)
+            if val is not None:
+                horas[hora][campo].append(val)
+
+        # Verifica estabilidad contra las reglas del cultivo
+        ok = True
+        mapeo = [
+            ('TEMP', m.temperatura),
+            ('PH', m.ph),
+            ('AGUA', m.nivel_agua),
+            ('NUT_A', m.nutriente_a),
+            ('NUT_B', m.nutriente_b),
+        ]
+        for cod, val in mapeo:
+            if cod in reglas and val is not None:
+                rmin, rmax = reglas[cod]
+                if not (rmin <= val <= rmax):
+                    ok = False
+                    break
+        if ok:
+            estables += 1
+
+    def prom(campo):
+        vals = [getattr(m, campo) for m in mediciones if getattr(m, campo) is not None]
+        return round(sum(vals) / len(vals), 2) if vals else None
+
+    series_horarias = {}
+    for campo in ('temperatura', 'ph', 'nivel_agua', 'nutriente_a', 'nutriente_b'):
+        series_horarias[campo] = [
+            round(sum(horas[h][campo]) / len(horas[h][campo]), 2) if horas[h][campo] else None
+            for h in range(24)
+        ]
+
+    return {
+        'fecha': fecha_obj.strftime('%Y-%m-%d'),
+        'fecha_display': fecha_obj.strftime('%d/%m/%Y'),
+        'total_mediciones': total,
+        'temperatura': prom('temperatura'),
+        'ph': prom('ph'),
+        'nivel_agua': prom('nivel_agua'),
+        'nutriente_a': prom('nutriente_a'),
+        'nutriente_b': prom('nutriente_b'),
+        'alertas': alertas_dia,
+        'estabilidad': round((estables / total) * 100, 1) if total else None,
+        'series_horarias': series_horarias,
+    }
 
 @login_required(login_url='login_web')
 def dashboard_admin(request):
@@ -24,7 +92,9 @@ def dashboard_admin(request):
 
     if es_administrador(usuario_actual):
         clientes = User.objects.filter(groups__name='CLIENTE').select_related('perfil')
-        dispositivos = list(Dispositivo.objects.all().select_related('usuario_encargado'))
+        dispositivos = list(
+            Dispositivo.objects.all().select_related('usuario_encargado', 'usuario_encargado__perfil')
+        )
         supervisores = User.objects.filter(groups__name='SUPERVISOR')
         administradores = User.objects.filter(is_superuser=True)
         reportes_por_asignar = InformeFalla.objects.filter(
@@ -44,15 +114,92 @@ def dashboard_admin(request):
             .order_by('-total')
         )
 
-        # Gráfico por sector: alertas de AGUA por instalación
-        agua_por_sector = list(
-            AlertaGenerada.objects.filter(variable='AGUA')
-            .values('medicion__dispositivo__nombre_instalacion')
+        # Mapa RM por Comunas: estado de la red de agua por dispositivo
+        alertas_agua_map = dict(
+            AlertaGenerada.objects.filter(variable='AGUA', resuelta=False)
+            .values_list('medicion__dispositivo_id')
             .annotate(total=Count('id'))
-            .order_by('-total')
         )
+        mapa_rm_dispositivos = []
+        for d in dispositivos:
+            alertas_agua = alertas_agua_map.get(d.id, 0)
+            ultima = Medicion.objects.filter(dispositivo=d).order_by('-timestamp').first()
+            ultimo_agua = ultima.nivel_agua if ultima else None
 
-        # Información accionable de cosechas (ordenadas por las más próximas)
+            if alertas_agua >= 2 or (ultimo_agua is not None and ultimo_agua < 30):
+                estado_agua = 'rojo'       # Problemas de la red de agua
+            elif alertas_agua == 1 or (ultimo_agua is not None and ultimo_agua < 50):
+                estado_agua = 'amarillo'   # Alerta
+            else:
+                estado_agua = 'verde'      # Bien
+
+            perfil = getattr(d.usuario_encargado, 'perfil', None)
+            mapa_rm_dispositivos.append({
+                'id': d.id,
+                'nombre': d.nombre_instalacion,
+                'direccion': (perfil.direccion or '') if perfil else '',
+                'lat': d.latitud,
+                'lng': d.longitud,
+                'alertas_agua': alertas_agua,
+                'ultimo_agua': round(ultimo_agua, 1) if ultimo_agua is not None else None,
+                'estado': estado_agua,
+            })
+
+        # Comparador Histórico de Cultivos (Fecha A vs. Fecha B)
+        todos_cultivos = list(
+            Cultivo.objects.select_related('dispositivo')
+            .prefetch_related('reglas')
+            .order_by('-activo', '-fecha_inicio')
+        )
+        hoy = timezone.localdate()
+        fecha_a_str = request.GET.get('fecha_a') or (hoy - timedelta(days=7)).strftime('%Y-%m-%d')
+        fecha_b_str = request.GET.get('fecha_b') or hoy.strftime('%Y-%m-%d')
+        variable_comp = request.GET.get('variable_comp', 'temperatura')
+        if variable_comp not in ('temperatura', 'ph', 'nivel_agua', 'nutriente_a', 'nutriente_b'):
+            variable_comp = 'temperatura'
+
+        try:
+            fecha_a_obj = datetime.strptime(fecha_a_str, '%Y-%m-%d').date()
+        except ValueError:
+            fecha_a_obj = hoy - timedelta(days=7)
+            fecha_a_str = fecha_a_obj.strftime('%Y-%m-%d')
+
+        try:
+            fecha_b_obj = datetime.strptime(fecha_b_str, '%Y-%m-%d').date()
+        except ValueError:
+            fecha_b_obj = hoy
+            fecha_b_str = fecha_b_obj.strftime('%Y-%m-%d')
+
+        cultivo_sel = None
+        cultivo_id_param = request.GET.get('cultivo_id')
+        if cultivo_id_param:
+            cultivo_sel = next((c for c in todos_cultivos if str(c.id) == str(cultivo_id_param)), None)
+        if cultivo_sel is None and todos_cultivos:
+            cultivo_sel = todos_cultivos[0]
+
+        resumen_a = _resumen_dia_cultivo(cultivo_sel, fecha_a_obj) if cultivo_sel else None
+        resumen_b = _resumen_dia_cultivo(cultivo_sel, fecha_b_obj) if cultivo_sel else None
+
+        def _delta(va, vb):
+            if va is None or vb is None:
+                return None
+            return round(vb - va, 2)
+
+        deltas = {}
+        if resumen_a and resumen_b:
+            for k in ('temperatura', 'ph', 'nivel_agua', 'nutriente_a', 'nutriente_b', 'estabilidad', 'alertas'):
+                deltas[k] = _delta(resumen_a[k], resumen_b[k])
+
+        comparador_data = {
+            'variable': variable_comp,
+            'labels_horas': [f'{h:02d}:00' for h in range(24)],
+            'fecha_a': resumen_a['fecha_display'] if resumen_a else fecha_a_str,
+            'fecha_b': resumen_b['fecha_display'] if resumen_b else fecha_b_str,
+            'serie_a': resumen_a['series_horarias'][variable_comp] if resumen_a else [],
+            'serie_b': resumen_b['series_horarias'][variable_comp] if resumen_b else [],
+        }
+
+        # Información accionable de cosechas
         cultivos_cosecha = sorted(
             cultivos_activos_qs.select_related('dispositivo'),
             key=lambda c: c.dias_para_cosecha
@@ -68,8 +215,6 @@ def dashboard_admin(request):
             'cultivos_data': [c['total'] for c in cultivos_por_tipo],
             'tickets_data': [reportes_por_asignar.count(), tickets_pendientes, tickets_resueltos],
             'alertas_data': [alertas_activas, alertas_resueltas],
-            'agua_sector_labels': [a['medicion__dispositivo__nombre_instalacion'] for a in agua_por_sector],
-            'agua_sector_data': [a['total'] for a in agua_por_sector],
         }
 
         contexto = {
@@ -87,6 +232,16 @@ def dashboard_admin(request):
             'kpi_alertas_activas': alertas_activas,
             'kpi_alertas_resueltas': alertas_resueltas,
             'graficos_admin_json': json.dumps(graficos_admin),
+            'mapa_rm_dispositivos': mapa_rm_dispositivos,
+            'todos_cultivos': todos_cultivos,
+            'cultivo_sel': cultivo_sel,
+            'fecha_a_str': fecha_a_str,
+            'fecha_b_str': fecha_b_str,
+            'variable_comp': variable_comp,
+            'resumen_a': resumen_a,
+            'resumen_b': resumen_b,
+            'deltas': deltas,
+            'comparador_data': comparador_data,
             'cultivos_cosecha': cultivos_cosecha,
             'config_seguridad': ConfiguracionSeguridad.obtener(),
         }
