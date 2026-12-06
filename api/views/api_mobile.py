@@ -1,6 +1,6 @@
 import math
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
@@ -24,6 +24,7 @@ from ..services.seguridad import verificar_bloqueo, registrar_fallo_login, limpi
 from ..permissions import SoloLecturaOAdministrador
 
 logger = logging.getLogger(__name__)
+
 
 class DispositivoViewSet(viewsets.ModelViewSet):
     serializer_class = DispositivoSerializer
@@ -51,8 +52,16 @@ class MedicionViewSet(viewsets.ModelViewSet):
         if dispositivo_id:
             queryset = queryset.filter(dispositivo_id=dispositivo_id)
 
+        fecha = self.request.query_params.get('fecha')
         dias = self.request.query_params.get('dias')
-        if dias:
+
+        if fecha:
+            try:
+                fecha_obj = datetime.strptime(fecha.strip(), '%Y-%m-%d').date()
+                queryset = queryset.filter(timestamp__date=fecha_obj)
+            except (ValueError, TypeError):
+                return queryset.none()
+        elif dias:
             try:
                 cantidad_dias = int(dias)
                 if cantidad_dias < 0:
@@ -62,7 +71,7 @@ class MedicionViewSet(viewsets.ModelViewSet):
             except (ValueError, TypeError):
                 pass
 
-        if not dias and self.action == 'list':
+        if not dias and not fecha and self.action == 'list':
             return queryset.order_by('-timestamp')[:20]
 
         return queryset.order_by('-timestamp')
@@ -70,6 +79,7 @@ class MedicionViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         medicion = serializer.save()
         procesar_medicion_y_alertas(medicion)
+
 
 class LoginJWTView(TokenObtainPairView):
     """Login JWT con bloqueo parametrizable por el Admin, throttling y auditoría."""
@@ -112,6 +122,7 @@ class LoginJWTView(TokenObtainPairView):
             request=request,
         )
         return response
+
 
 class SolicitarResetPasswordAPIView(APIView):
     """Endpoint REST blindado para recuperación de contraseña desde la app Flutter."""
@@ -169,6 +180,7 @@ class SolicitarResetPasswordAPIView(APIView):
             status=status.HTTP_200_OK,
         )
 
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @throttle_classes([ScopedRateThrottle])
@@ -197,7 +209,10 @@ def registrar_usuario(request):
         }, status=status.HTTP_201_CREATED)
 
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
 registrar_usuario.throttle_scope = 'registro'
+
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
@@ -290,7 +305,7 @@ def actualizar_configuracion(request):
             'reglas_actualizadas': list(reglas.keys())
         }, status=status.HTTP_200_OK)
 
-    except Exception as e:
+    except Exception:
         logger.exception('Error en configuración')
         return Response({'error': 'No se pudo procesar la configuración.'}, status=status.HTTP_400_BAD_REQUEST)
 
