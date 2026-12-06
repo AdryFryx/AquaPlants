@@ -96,8 +96,8 @@
                         <option value="">Sin torres asignadas</option>
                         {% endfor %}
                     </select>
-                    <input type="date" name="fecha_desde" value="{{ fecha_desde }}" class="form-control form-control-sm" style="width: auto;" title="Desde">
-                    <input type="date" name="fecha_hasta" value="{{ fecha_hasta }}" class="form-control form-control-sm" style="width: auto;" title="Hasta">
+                    <input type="date" name="fecha_desde" value="{{ fecha_desde }}" max="{{ hoy_str }}" class="form-control form-control-sm" style="width: auto;" title="Desde">
+                    <input type="date" name="fecha_hasta" value="{{ fecha_hasta }}" max="{{ hoy_str }}" class="form-control form-control-sm" style="width: auto;" title="Hasta">
                     <button type="submit" class="btn btn-sm btn-light fw-bold">Aplicar</button>
                 </form>
             </div>

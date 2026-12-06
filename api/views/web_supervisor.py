@@ -15,6 +15,9 @@ from ..services.auditoria import registrar_auditoria
 
 def render_dashboard_supervisor(request):
     usuario_actual = request.user
+    hoy = timezone.localdate()
+    hoy_str = hoy.strftime('%Y-%m-%d')
+
     dias_param = request.GET.get('dias', '')
     dias_filtro = int(dias_param) if dias_param in ('1', '7', '30') else None
     fecha_desde = request.GET.get('fecha_desde', '').strip()
@@ -74,15 +77,27 @@ def render_dashboard_supervisor(request):
     alertas_var_labels = [mapa_vars.get(a['variable'], a['variable']) for a in alertas_por_var_qs]
     alertas_var_data = [a['total'] for a in alertas_por_var_qs]
 
-    # Filtro de fechas personalizadas (opcional)
+    # Filtro de fechas personalizadas (sin permitir fechas futuras)
     dt_desde = dt_hasta = None
+    fecha_futura_ajustada = False
     try:
         if fecha_desde:
             dt_desde = datetime.strptime(fecha_desde, '%Y-%m-%d').date()
+            if dt_desde > hoy:
+                dt_desde = hoy
+                fecha_futura_ajustada = True
+            fecha_desde = dt_desde.strftime('%Y-%m-%d')
         if fecha_hasta:
             dt_hasta = datetime.strptime(fecha_hasta, '%Y-%m-%d').date()
+            if dt_hasta > hoy:
+                dt_hasta = hoy
+                fecha_futura_ajustada = True
+            fecha_hasta = dt_hasta.strftime('%Y-%m-%d')
     except ValueError:
         dt_desde = dt_hasta = None
+
+    if fecha_futura_ajustada:
+        messages.warning(request, 'No se permiten fechas futuras; se ajustaron a la fecha actual.')
 
     def _filtrar_mediciones(dispositivo, limite=30):
         qs = Medicion.objects.filter(dispositivo=dispositivo)
@@ -131,6 +146,7 @@ def render_dashboard_supervisor(request):
 
     contexto = {
         'rol': 'Supervisor',
+        'hoy_str': hoy_str,
         'informes_pendientes': informes,
         'informes_resueltos': informes_resueltos,
         'alertas_activas': alertas_activas,

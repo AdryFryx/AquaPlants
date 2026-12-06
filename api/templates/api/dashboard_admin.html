@@ -253,11 +253,11 @@
                         </div>
                         <div class="col-md-2">
                             <label class="form-label small fw-bold mb-1">Fecha 1 (Referencia)</label>
-                            <input type="date" name="fecha_a" value="{{ fecha_a_str }}" class="form-control form-control-sm" required>
+                            <input type="date" name="fecha_a" value="{{ fecha_a_str }}" max="{{ hoy_str }}" class="form-control form-control-sm" required>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label small fw-bold mb-1">Fecha 2 (Comparar)</label>
-                            <input type="date" name="fecha_b" value="{{ fecha_b_str }}" class="form-control form-control-sm" required>
+                            <input type="date" name="fecha_b" value="{{ fecha_b_str }}" max="{{ hoy_str }}" class="form-control form-control-sm" required>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label small fw-bold mb-1">Variable en Gráfico</label>

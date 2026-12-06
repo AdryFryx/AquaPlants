@@ -152,8 +152,9 @@ def dashboard_admin(request):
             .order_by('-activo', '-fecha_inicio')
         )
         hoy = timezone.localdate()
+        hoy_str = hoy.strftime('%Y-%m-%d')
         fecha_a_str = request.GET.get('fecha_a') or (hoy - timedelta(days=7)).strftime('%Y-%m-%d')
-        fecha_b_str = request.GET.get('fecha_b') or hoy.strftime('%Y-%m-%d')
+        fecha_b_str = request.GET.get('fecha_b') or hoy_str
         variable_comp = request.GET.get('variable_comp', 'temperatura')
         if variable_comp not in ('temperatura', 'ph', 'nivel_agua', 'nutriente_a', 'nutriente_b'):
             variable_comp = 'temperatura'
@@ -162,13 +163,25 @@ def dashboard_admin(request):
             fecha_a_obj = datetime.strptime(fecha_a_str, '%Y-%m-%d').date()
         except ValueError:
             fecha_a_obj = hoy - timedelta(days=7)
-            fecha_a_str = fecha_a_obj.strftime('%Y-%m-%d')
 
         try:
             fecha_b_obj = datetime.strptime(fecha_b_str, '%Y-%m-%d').date()
         except ValueError:
             fecha_b_obj = hoy
-            fecha_b_str = fecha_b_obj.strftime('%Y-%m-%d')
+
+        fecha_futura_ajustada = False
+        if fecha_a_obj > hoy:
+            fecha_a_obj = hoy
+            fecha_futura_ajustada = True
+        if fecha_b_obj > hoy:
+            fecha_b_obj = hoy
+            fecha_futura_ajustada = True
+
+        if fecha_futura_ajustada:
+            messages.warning(request, 'No se permiten fechas futuras; se ajustaron a la fecha actual.')
+
+        fecha_a_str = fecha_a_obj.strftime('%Y-%m-%d')
+        fecha_b_str = fecha_b_obj.strftime('%Y-%m-%d')
 
         cultivo_sel = None
         cultivo_id_param = request.GET.get('cultivo_id')
@@ -244,6 +257,7 @@ def dashboard_admin(request):
             'comparador_data': comparador_data,
             'cultivos_cosecha': cultivos_cosecha,
             'config_seguridad': ConfiguracionSeguridad.obtener(),
+            'hoy_str': hoy_str,
         }
         return render(request, 'api/dashboard_admin.html', contexto)
 
