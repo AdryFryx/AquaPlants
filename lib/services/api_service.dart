@@ -149,31 +149,39 @@ class ApiService {
   }
 
   // OBTENER MEDICIONES
-  Future<List<dynamic>> getMediciones({int? dias, int? dispositivoId}) async {
-    try {
-      final params = <String, String>{};
-      if (dias != null) params['dias'] = dias.toString();
-      if (dispositivoId != null) {
-        params['dispositivo_id'] = dispositivoId.toString();
-      }
-
-      final uri = Uri.parse('$baseUrl/mediciones/').replace(
-        queryParameters: params.isNotEmpty ? params : null,
-      );
-
-      final response = await _authorizedRequest(
-        (headers) => http.get(uri, headers: headers),
-      );
-
-      if (response != null && response.statusCode == 200) {
-        return jsonDecode(response.body);
-      }
-      return [];
-    } catch (e) {
-      debugPrint('Error al obtener mediciones: $e');
-      return [];
+Future<List<dynamic>> getMediciones({
+  int? dias,
+  String? fecha,
+  int? dispositivoId,
+}) async {
+  try {
+    final params = <String, String>{};
+    if (fecha != null && fecha.isNotEmpty) {
+      params['fecha'] = fecha;
+    } else if (dias != null) {
+      params['dias'] = dias.toString();
     }
+    if (dispositivoId != null) {
+      params['dispositivo_id'] = dispositivoId.toString();
+    }
+
+    final uri = Uri.parse('$baseUrl/mediciones/').replace(
+      queryParameters: params.isNotEmpty ? params : null,
+    );
+
+    final response = await _authorizedRequest(
+      (headers) => http.get(uri, headers: headers),
+    );
+
+    if (response != null && response.statusCode == 200) {
+      return jsonDecode(response.body);
+    }
+    return [];
+  } catch (e) {
+    debugPrint('Error al obtener mediciones: $e');
+    return [];
   }
+}
 
   // OBTENER CONFIGURACIÓN DEL CULTIVO
   Future<dynamic> obtenerConfiguracion() async {

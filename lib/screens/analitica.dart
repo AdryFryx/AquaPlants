@@ -12,6 +12,7 @@ class _AnaliticaScreenState extends State<AnaliticaScreen> {
   final ApiService _apiService = ApiService();
 
   int _diasSeleccionados = 7;
+  DateTime? _fechaEspecifica;
   String _tituloPeriodo = 'Resumen Semanal';
   bool _isLoading = true;
 
@@ -47,12 +48,25 @@ class _AnaliticaScreenState extends State<AnaliticaScreen> {
     await _cargarEstadisticas();
   }
 
+  String _formatearFechaIso(DateTime d) {
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '${d.year}-$m-$day';
+  }
+
+  String _formatearFechaVisible(DateTime d) {
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$day/$m/${d.year}';
+  }
+
   Future<void> _cargarEstadisticas() async {
     if (mounted) setState(() => _isLoading = true);
 
     final int? dispositivoId = _cultivoSeleccionado?['dispositivo_id'];
     final datos = await _apiService.getMediciones(
-      dias: _diasSeleccionados,
+      dias: _fechaEspecifica == null ? _diasSeleccionados : null,
+      fecha: _fechaEspecifica != null ? _formatearFechaIso(_fechaEspecifica!) : null,
       dispositivoId: dispositivoId,
     );
 
@@ -115,6 +129,22 @@ class _AnaliticaScreenState extends State<AnaliticaScreen> {
     });
   }
 
+  Future<void> _seleccionarFechaEspecifica() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _fechaEspecifica ?? DateTime.now(),
+      firstDate: DateTime(2025, 1, 1),
+      lastDate: DateTime.now(),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _fechaEspecifica = picked;
+        _tituloPeriodo = 'Resumen: ${_formatearFechaVisible(picked)}';
+      });
+      _cargarEstadisticas();
+    }
+  }
+
   void _mostrarFiltroFechas() {
     showModalBottomSheet(
       context: context,
@@ -145,6 +175,18 @@ class _AnaliticaScreenState extends State<AnaliticaScreen> {
                 title: const Text('Último mes'),
                 onTap: () => _aplicarFiltro(30, 'Resumen Mensual'),
               ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.event, color: Color(0xFF1976D2)),
+                title: const Text(
+                  'Elegir fecha específica',
+                  style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1976D2)),
+                ),
+                onTap: () {
+                  Navigator.pop(context);
+                  _seleccionarFechaEspecifica();
+                },
+              ),
             ],
           ),
         );
@@ -154,6 +196,7 @@ class _AnaliticaScreenState extends State<AnaliticaScreen> {
 
   void _aplicarFiltro(int dias, String titulo) {
     setState(() {
+      _fechaEspecifica = null;
       _diasSeleccionados = dias;
       _tituloPeriodo = titulo;
     });
@@ -164,6 +207,9 @@ class _AnaliticaScreenState extends State<AnaliticaScreen> {
   @override
   Widget build(BuildContext context) {
     final nombrePlanta = _cultivoSeleccionado?['tipo_planta'] ?? 'tu cultivo';
+    final textoPeriodo = _fechaEspecifica != null
+        ? 'el ${_formatearFechaVisible(_fechaEspecifica!)}'
+        : 'en los últimos $_diasSeleccionados días';
 
     // Semáforo de salud según estabilidad real
     Color colorSalud = Colors.green;
@@ -327,8 +373,8 @@ class _AnaliticaScreenState extends State<AnaliticaScreen> {
                     const SizedBox(height: 8),
                     Text(
                       _totalMediciones == 0
-                          ? 'No hay mediciones registradas para $nombrePlanta en los últimos $_diasSeleccionados días.'
-                          : 'Tu cultivo de $nombrePlanta se ha mantenido dentro de sus umbrales ideales el ${_porcentajeEstabilidad.toStringAsFixed(0)}% del tiempo en los últimos $_diasSeleccionados días.',
+                          ? 'No hay mediciones registradas para $nombrePlanta $textoPeriodo.'
+                          : 'Tu cultivo de $nombrePlanta se ha mantenido dentro de sus umbrales ideales el ${_porcentajeEstabilidad.toStringAsFixed(0)}% del tiempo $textoPeriodo.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.grey),
                     ),
