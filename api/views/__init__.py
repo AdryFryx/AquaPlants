@@ -8,10 +8,11 @@ from .api_mobile import (
     reportar_falla_cliente,
     mis_cultivos,
     LoginJWTView,
-    SolicitarResetPasswordAPIView
+    SolicitarResetPasswordAPIView,
 )
 from .web_auth import login_web, logout_web, solicitar_reset_password
 from .web_supervisor import resolver_informe
+from .web_tecnico import levantar_incidencia_terreno
 from .web_admin import (
     dashboard_admin,
     detalle_dispositivo_web,
@@ -29,5 +30,7 @@ from .web_admin import (
     eliminar_cultivo_web,
     informe_gestion_web,
     informe_dispositivo_web,
-    actualizar_seguridad_web
+    actualizar_seguridad_web,
+    gestionar_sensor_jack_web,
+    guardar_parametro_sistema_web,
 )

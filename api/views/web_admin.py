@@ -1,19 +1,32 @@
 import json
 from datetime import datetime, timedelta
-from django.shortcuts import render, redirect, get_object_or_404
-from django.http import JsonResponse
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.models import User, Group
-from django.contrib import messages
-from django.views.decorators.http import require_POST
-from django.db.models import Count, Avg, Q
-from django.utils import timezone
 
-from ..models import Dispositivo, Medicion, InformeFalla, Cultivo, AlertaGenerada, ConfiguracionSeguridad 
-from ..permissions import es_administrador, es_supervisor
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import Group, User
+from django.db.models import Avg, Count, Q
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from ..models import (
+    AlertaGenerada,
+    ConfiguracionSeguridad,
+    Cultivo,
+    Dispositivo,
+    InformeFalla,
+    Medicion,
+    ParametroSistema,
+    SensorExterno,
+)
+from ..permissions import es_administrador, es_supervisor, es_tecnico
 from ..services.auditoria import registrar_auditoria
-from .web_supervisor import render_dashboard_supervisor
 from .presets import PLANTACIONES_PRESETS, aplicar_preset_a_cultivo, obtener_especie_base
+from .web_supervisor import render_dashboard_supervisor
+from .web_tecnico import render_dashboard_tecnico
+
 
 def _resumen_dia_cultivo(cultivo, fecha_obj):
     """Calcula KPIs diarios, estabilidad y serie por hora (00:00-23:00) para una fecha exacta."""
@@ -40,7 +53,6 @@ def _resumen_dia_cultivo(cultivo, fecha_obj):
             if val is not None:
                 horas[hora][campo].append(val)
 
-        # Verifica estabilidad contra las reglas del cultivo
         ok = True
         mapeo = [
             ('TEMP', m.temperatura),
@@ -83,23 +95,30 @@ def _resumen_dia_cultivo(cultivo, fecha_obj):
         'series_horarias': series_horarias,
     }
 
+
 @login_required(login_url='login_web')
 def dashboard_admin(request):
     usuario_actual = request.user
 
-    if not (es_administrador(usuario_actual) or es_supervisor(usuario_actual)):
+    if not (es_administrador(usuario_actual) or es_supervisor(usuario_actual) or es_tecnico(usuario_actual)):
         return redirect('login_web')
 
     if es_administrador(usuario_actual):
         clientes = User.objects.filter(groups__name='CLIENTE').select_related('perfil')
         dispositivos = list(
-            Dispositivo.objects.all().select_related('usuario_encargado', 'usuario_encargado__perfil')
+            Dispositivo.objects.all()
+            .select_related('usuario_encargado', 'usuario_encargado__perfil')
+            .prefetch_related('sensores_externos', 'cultivos')
         )
         supervisores = User.objects.filter(groups__name='SUPERVISOR')
+        tecnicos = User.objects.filter(groups__name='TECNICO')
         administradores = User.objects.filter(is_superuser=True)
+        parametros_sistema = ParametroSistema.objects.all()
         reportes_por_asignar = InformeFalla.objects.filter(
             estado='POR_ASIGNAR'
-        ).select_related('dispositivo', 'dispositivo__usuario_encargado').order_by('-fecha_creacion')
+        ).select_related(
+            'dispositivo', 'dispositivo__usuario_encargado', 'operador_responsable'
+        ).order_by('-fecha_creacion')
 
         # KPIs Generales del Dashboard
         total_dispositivos = len(dispositivos)
@@ -127,11 +146,11 @@ def dashboard_admin(request):
             ultimo_agua = ultima.nivel_agua if ultima else None
 
             if alertas_agua >= 2 or (ultimo_agua is not None and ultimo_agua < 30):
-                estado_agua = 'rojo'       # Problemas de la red de agua
+                estado_agua = 'rojo'
             elif alertas_agua == 1 or (ultimo_agua is not None and ultimo_agua < 50):
-                estado_agua = 'amarillo'   # Alerta
+                estado_agua = 'amarillo'
             else:
-                estado_agua = 'verde'      # Bien
+                estado_agua = 'verde'
 
             perfil = getattr(d.usuario_encargado, 'perfil', None)
             mapa_rm_dispositivos.append({
@@ -145,7 +164,7 @@ def dashboard_admin(request):
                 'estado': estado_agua,
             })
 
-        # Comparador Histórico de Cultivos (Fecha A vs. Fecha B)
+        # Comparador Histórico de Cultivos (Fecha A vs. Fecha B, sin fechas futuras)
         todos_cultivos = list(
             Cultivo.objects.select_related('dispositivo')
             .prefetch_related('reglas')
@@ -212,7 +231,6 @@ def dashboard_admin(request):
             'serie_b': resumen_b['series_horarias'][variable_comp] if resumen_b else [],
         }
 
-        # Información accionable de cosechas
         cultivos_cosecha = sorted(
             cultivos_activos_qs.select_related('dispositivo'),
             key=lambda c: c.dias_para_cosecha
@@ -232,10 +250,15 @@ def dashboard_admin(request):
 
         contexto = {
             'rol': 'Administrador',
+            'app_version': getattr(settings, 'APP_VERSION', 'v2.0.0 — AquaBrain II'),
             'dispositivos': dispositivos,
             'clientes': clientes,
             'supervisores': supervisores,
+            'tecnicos': tecnicos,
             'administradores': administradores,
+            'parametros_sistema': parametros_sistema,
+            'puertos_jack': SensorExterno.PUERTOS_JACK,
+            'tipos_sensor_jack': SensorExterno.TIPOS_SENSOR,
             'reportes_por_asignar': reportes_por_asignar,
             'plantas_disponibles': list(PLANTACIONES_PRESETS.keys()),
             'kpi_total_dispositivos': total_dispositivos,
@@ -250,6 +273,7 @@ def dashboard_admin(request):
             'cultivo_sel': cultivo_sel,
             'fecha_a_str': fecha_a_str,
             'fecha_b_str': fecha_b_str,
+            'hoy_str': hoy_str,
             'variable_comp': variable_comp,
             'resumen_a': resumen_a,
             'resumen_b': resumen_b,
@@ -257,12 +281,14 @@ def dashboard_admin(request):
             'comparador_data': comparador_data,
             'cultivos_cosecha': cultivos_cosecha,
             'config_seguridad': ConfiguracionSeguridad.obtener(),
-            'hoy_str': hoy_str,
         }
         return render(request, 'api/dashboard_admin.html', contexto)
 
     elif es_supervisor(usuario_actual):
         return render_dashboard_supervisor(request)
+
+    elif es_tecnico(usuario_actual):
+        return render_dashboard_tecnico(request)
 
     return redirect('login_web')
 
@@ -270,16 +296,17 @@ def dashboard_admin(request):
 @login_required(login_url='login_web')
 def detalle_dispositivo_web(request, dispositivo_id):
     """Página dedicada con las 5 gráficas en tiempo real separadas por plantación."""
-    if not (es_administrador(request.user) or es_supervisor(request.user)):
+    if not (es_administrador(request.user) or es_supervisor(request.user) or es_tecnico(request.user)):
         return redirect('dashboard_admin')
 
     dispositivo = get_object_or_404(
         Dispositivo.objects.select_related('usuario_encargado', 'usuario_encargado__perfil')
-        .prefetch_related('cultivos__reglas'),
+        .prefetch_related('cultivos__reglas', 'sensores_externos'),
         id=dispositivo_id
     )
     es_admin = es_administrador(request.user)
     supervisores = User.objects.filter(groups__name='SUPERVISOR') if es_admin else []
+    tecnicos = User.objects.filter(groups__name='TECNICO') if es_admin else []
 
     cultivos_activos = dispositivo.cultivos.filter(activo=True)
     cultivos_data = []
@@ -295,12 +322,16 @@ def detalle_dispositivo_web(request, dispositivo_id):
             'reglas': reglas,
         })
 
+    rol_texto = 'Administrador' if es_admin else ('Supervisor' if es_supervisor(request.user) else 'Técnico')
+
     return render(request, 'api/detalle_dispositivo.html', {
-        'rol': 'Administrador' if es_admin else 'Supervisor',
+        'rol': rol_texto,
+        'app_version': getattr(settings, 'APP_VERSION', 'v2.0.0 — AquaBrain II'),
         'es_admin': es_admin,
         'disp': dispositivo,
         'cultivos_activos': cultivos_activos,
         'supervisores': supervisores,
+        'tecnicos': tecnicos,
         'plantas_disponibles': list(PLANTACIONES_PRESETS.keys()),
         'cultivos_json': json.dumps(cultivos_data),
     })
@@ -309,7 +340,7 @@ def detalle_dispositivo_web(request, dispositivo_id):
 @login_required(login_url='login_web')
 def datos_dispositivo_realtime(request, dispositivo_id):
     """Endpoint JSON que consulta el JS cada 10 segundos."""
-    if not (es_administrador(request.user) or es_supervisor(request.user)):
+    if not (es_administrador(request.user) or es_supervisor(request.user) or es_tecnico(request.user)):
         return JsonResponse({'error': 'No autorizado'}, status=403)
 
     dispositivo = get_object_or_404(Dispositivo, id=dispositivo_id)
@@ -321,6 +352,7 @@ def datos_dispositivo_realtime(request, dispositivo_id):
         'esta_en_linea': dispositivo.esta_en_linea,
         'etiquetas': [m.timestamp.strftime('%H:%M:%S') for m in mediciones],
         'temperatura': [m.temperatura if m.temperatura is not None else 0 for m in mediciones],
+        'humedad_ambiente': [m.humedad_ambiente if m.humedad_ambiente is not None else 0 for m in mediciones],
         'agua': [m.nivel_agua if m.nivel_agua is not None else 0 for m in mediciones],
         'ph': [m.ph if m.ph is not None else 0 for m in mediciones],
         'nutriente_a': [m.nutriente_a if m.nutriente_a is not None else 0 for m in mediciones],
@@ -331,20 +363,33 @@ def datos_dispositivo_realtime(request, dispositivo_id):
 @login_required(login_url='login_web')
 @require_POST
 def asignar_reporte_cliente(request):
-    """El Admin detalla el reporte del cliente y lo deriva a un Supervisor."""
+    """El Admin detalla el reporte del cliente y lo deriva a Técnico (falla técnica) o Supervisor (producción)."""
     if not es_administrador(request.user):
         return redirect('dashboard_admin')
 
     informe_id = request.POST.get('informe_id')
+    tipo_incidencia = request.POST.get('tipo_incidencia', 'TECNICA')
     supervisor_id = request.POST.get('supervisor_id')
+    tecnico_id = request.POST.get('tecnico_id')
     descripcion_admin = request.POST.get('descripcion', '').strip()
 
     try:
         informe = InformeFalla.objects.get(id=informe_id, estado='POR_ASIGNAR')
-        supervisor = User.objects.get(id=supervisor_id, groups__name='SUPERVISOR')
-
         informe.administrador_creador = request.user
-        informe.supervisor_asignado = supervisor
+        informe.tipo_incidencia = tipo_incidencia if tipo_incidencia in ('TECNICA', 'PRODUCCION') else 'TECNICA'
+
+        if tecnico_id:
+            tecnico = User.objects.get(id=tecnico_id, groups__name='TECNICO')
+            informe.tecnico_asignado = tecnico
+            destino = f'técnico @{tecnico.username}'
+        elif supervisor_id:
+            supervisor = User.objects.get(id=supervisor_id, groups__name='SUPERVISOR')
+            informe.supervisor_asignado = supervisor
+            destino = f'supervisor @{supervisor.username}'
+        else:
+            messages.error(request, 'Debes seleccionar un Técnico o un Supervisor.')
+            return redirect('dashboard_admin')
+
         informe.descripcion = f"[Reporte Cliente: {informe.reporte_cliente}] — Detalle Admin: {descripcion_admin}"
         informe.estado = 'PENDIENTE'
         informe.save()
@@ -353,10 +398,10 @@ def asignar_reporte_cliente(request):
             accion='UPDATE',
             modelo='InformeFalla',
             objeto_id=informe.id,
-            detalle=f'Reporte derivado al supervisor @{supervisor.username}',
+            detalle=f'Reporte ({informe.tipo_incidencia}) derivado a {destino}',
             request=request,
         )
-        messages.success(request, f"Reporte derivado a {supervisor.first_name} correctamente.")
+        messages.success(request, f"Reporte derivado a {destino} correctamente.")
     except (InformeFalla.DoesNotExist, User.DoesNotExist):
         messages.error(request, "Error al asignar el reporte.")
 
@@ -371,28 +416,39 @@ def crear_informe_falla(request):
         return redirect('dashboard_admin')
 
     dispositivo_id = request.POST.get('dispositivo_id')
+    tipo_incidencia = request.POST.get('tipo_incidencia', 'TECNICA')
     supervisor_id = request.POST.get('supervisor_id')
-    descripcion = request.POST.get('descripcion')
+    tecnico_id = request.POST.get('tecnico_id')
+    descripcion = request.POST.get('descripcion', '').strip()
 
     try:
         dispositivo = Dispositivo.objects.get(id=dispositivo_id)
-        supervisor = User.objects.get(id=supervisor_id, groups__name='SUPERVISOR')
+        supervisor = User.objects.get(id=supervisor_id, groups__name='SUPERVISOR') if supervisor_id else None
+        tecnico = User.objects.get(id=tecnico_id, groups__name='TECNICO') if tecnico_id else None
+
+        if not supervisor and not tecnico:
+            messages.error(request, 'Debes asignar el informe a un Técnico o a un Supervisor.')
+            return redirect(request.META.get('HTTP_REFERER', 'dashboard_admin'))
 
         informe = InformeFalla.objects.create(
             dispositivo=dispositivo,
+            tipo_incidencia=tipo_incidencia if tipo_incidencia in ('TECNICA', 'PRODUCCION') else 'TECNICA',
+            operador_responsable=request.user,
             administrador_creador=request.user,
             supervisor_asignado=supervisor,
+            tecnico_asignado=tecnico,
             descripcion=descripcion,
-            estado='PENDIENTE'
+            estado='PENDIENTE',
         )
+        destino = tecnico or supervisor
         registrar_auditoria(
             accion='CREATE',
             modelo='InformeFalla',
             objeto_id=informe.id,
-            detalle=f'Falla creada para {dispositivo.nombre_instalacion} asignada a @{supervisor.username}',
+            detalle=f'Incidencia {informe.tipo_incidencia} creada para {dispositivo.nombre_instalacion} asignada a @{destino.username}',
             request=request,
         )
-        messages.success(request, f'Informe de falla enviado a {supervisor.first_name} exitosamente.')
+        messages.success(request, f'Informe enviado a {destino.first_name or destino.username} exitosamente.')
     except (Dispositivo.DoesNotExist, User.DoesNotExist):
         messages.error(request, 'Error al crear el informe. Datos inválidos.')
 
@@ -476,6 +532,9 @@ def crear_empleado_web(request):
         nuevo_user.save()
     elif rol == 'SUPERVISOR':
         grupo, _ = Group.objects.get_or_create(name='SUPERVISOR')
+        nuevo_user.groups.add(grupo)
+    elif rol == 'TECNICO':
+        grupo, _ = Group.objects.get_or_create(name='TECNICO')
         nuevo_user.groups.add(grupo)
 
     registrar_auditoria(
@@ -714,6 +773,7 @@ def informe_gestion_web(request):
     total_mediciones = Medicion.objects.count()
     promedios = Medicion.objects.aggregate(
         temp=Avg('temperatura'),
+        hum=Avg('humedad_ambiente'),
         agua=Avg('nivel_agua'),
         ph=Avg('ph'),
         nut_a=Avg('nutriente_a'),
@@ -727,13 +787,22 @@ def informe_gestion_web(request):
     fallas_resueltas = InformeFalla.objects.filter(estado='RESUELTO').count()
     tasa_resolucion = round((fallas_resueltas / total_fallas) * 100, 1) if total_fallas > 0 else 100.0
 
+    ultimas_incidencias = InformeFalla.objects.select_related(
+        'dispositivo',
+        'operador_responsable',
+        'tecnico_asignado',
+        'supervisor_asignado',
+        'administrador_creador',
+    ).order_by('-fecha_creacion')[:20]
+
     dispositivos_detalle = (
         Dispositivo.objects.select_related('usuario_encargado')
-        .prefetch_related('cultivos')
+        .prefetch_related('cultivos', 'sensores_externos')
         .annotate(num_mediciones=Count('mediciones', distinct=True))
     )
 
     contexto = {
+        'app_version': getattr(settings, 'APP_VERSION', 'v2.0.0 — AquaBrain II'),
         'fecha_generacion': timezone.now(),
         'generado_por': request.user,
         'total_clientes': total_clientes,
@@ -751,6 +820,7 @@ def informe_gestion_web(request):
         'fallas_resueltas': fallas_resueltas,
         'tasa_resolucion': tasa_resolucion,
         'dispositivos_detalle': dispositivos_detalle,
+        'ultimas_incidencias': ultimas_incidencias,
     }
     return render(request, 'api/informe_gestion.html', contexto)
 
@@ -758,12 +828,12 @@ def informe_gestion_web(request):
 @login_required(login_url='login_web')
 def informe_dispositivo_web(request, dispositivo_id):
     """Genera un Informe de Gestión individual para una torre y su cliente."""
-    if not (es_administrador(request.user) or es_supervisor(request.user)):
+    if not (es_administrador(request.user) or es_supervisor(request.user) or es_tecnico(request.user)):
         return redirect('dashboard_admin')
 
     dispositivo = get_object_or_404(
         Dispositivo.objects.select_related('usuario_encargado')
-        .prefetch_related('cultivos__reglas'),
+        .prefetch_related('cultivos__reglas', 'sensores_externos'),
         id=dispositivo_id
     )
 
@@ -771,6 +841,7 @@ def informe_dispositivo_web(request, dispositivo_id):
     total_mediciones = mediciones_qs.count()
     promedios = mediciones_qs.aggregate(
         temp=Avg('temperatura'),
+        hum=Avg('humedad_ambiente'),
         agua=Avg('nivel_agua'),
         ph=Avg('ph'),
         nut_a=Avg('nutriente_a'),
@@ -780,19 +851,26 @@ def informe_dispositivo_web(request, dispositivo_id):
 
     alertas = AlertaGenerada.objects.filter(
         medicion__dispositivo=dispositivo
-    ).select_related('medicion').order_by('-id')[:10]
+    ).select_related('medicion', 'resuelta_por').order_by('-id')[:10]
     total_alertas = AlertaGenerada.objects.filter(medicion__dispositivo=dispositivo).count()
 
-    fallas = InformeFalla.objects.filter(dispositivo=dispositivo).order_by('-fecha_creacion')
+    fallas = InformeFalla.objects.filter(dispositivo=dispositivo).select_related(
+        'operador_responsable',
+        'tecnico_asignado',
+        'supervisor_asignado',
+        'administrador_creador',
+    ).order_by('-fecha_creacion')
     total_fallas = fallas.count()
     fallas_resueltas = fallas.filter(estado='RESUELTO').count()
 
     contexto = {
+        'app_version': getattr(settings, 'APP_VERSION', 'v2.0.0 — AquaBrain II'),
         'fecha_generacion': timezone.now(),
         'generado_por': request.user,
         'disp': dispositivo,
         'cliente': dispositivo.usuario_encargado,
         'cultivos': dispositivo.cultivos.filter(activo=True),
+        'sensores_externos': dispositivo.sensores_externos.all(),
         'total_mediciones': total_mediciones,
         'promedios': promedios,
         'ultima_medicion': ultima_medicion,
@@ -803,6 +881,7 @@ def informe_dispositivo_web(request, dispositivo_id):
         'fallas_resueltas': fallas_resueltas,
     }
     return render(request, 'api/informe_dispositivo.html', contexto)
+
 
 @login_required(login_url='login_web')
 def actualizar_seguridad_web(request):
@@ -819,12 +898,13 @@ def actualizar_seguridad_web(request):
             config = ConfiguracionSeguridad.obtener()
             config.max_intentos_fallidos = max_intentos
             config.minutos_bloqueo = minutos
+            config.captcha_habilitado = request.POST.get('captcha_habilitado') == 'on'
             config.save()
             registrar_auditoria(
                 accion='CONFIG',
                 modelo='ConfiguracionSeguridad',
                 objeto_id=config.id,
-                detalle=f'Política de bloqueo actualizada: {max_intentos} intentos / {minutos} min',
+                detalle=f'Política de seguridad actualizada: {max_intentos} intentos / {minutos} min / CAPTCHA={config.captcha_habilitado}',
                 request=request,
             )
             messages.success(
@@ -834,4 +914,104 @@ def actualizar_seguridad_web(request):
         except (ValueError, TypeError):
             messages.error(request, 'Ingresa valores numéricos válidos mayores o iguales a 1.')
 
+    return redirect('dashboard_admin')
+
+
+@login_required(login_url='login_web')
+@require_POST
+def gestionar_sensor_jack_web(request):
+    """Permite a Administrador y Supervisor agregar o quitar hasta 6 sensores externos (Jack 1-6)."""
+    if not (es_administrador(request.user) or es_supervisor(request.user)):
+        messages.error(request, 'No tienes permisos para configurar sensores externos.')
+        return redirect('dashboard_admin')
+
+    accion = request.POST.get('accion', 'guardar')
+    dispositivo_id = request.POST.get('dispositivo_id')
+    dispositivo = get_object_or_404(Dispositivo, id=dispositivo_id)
+
+    if accion == 'eliminar':
+        sensor_id = request.POST.get('sensor_id')
+        sensor = get_object_or_404(SensorExterno, id=sensor_id, dispositivo=dispositivo)
+        puerto = sensor.puerto_jack
+        sensor.delete()
+        registrar_auditoria(
+            accion='CONFIG',
+            modelo='SensorExterno',
+            objeto_id=dispositivo.id,
+            detalle=f'Sensor eliminado del Jack {puerto} en {dispositivo.nombre_instalacion}',
+            request=request,
+        )
+        messages.success(request, f'Sensor del puerto Jack {puerto} desconectado correctamente.')
+    else:
+        try:
+            puerto = int(request.POST.get('puerto_jack', 0))
+            if not (1 <= puerto <= 6):
+                raise ValueError
+        except ValueError:
+            messages.error(request, 'El puerto Jack debe estar entre 1 y 6.')
+            return redirect(request.META.get('HTTP_REFERER', 'dashboard_admin'))
+
+        tipo_sensor = request.POST.get('tipo_sensor', 'PH')
+        nombre_pers = request.POST.get('nombre_personalizado', '').strip()
+        unidad = request.POST.get('unidad', '').strip()
+
+        sensor, _ = SensorExterno.objects.update_or_create(
+            dispositivo=dispositivo,
+            puerto_jack=puerto,
+            defaults={
+                'tipo_sensor': tipo_sensor,
+                'nombre_personalizado': nombre_pers,
+                'unidad': unidad,
+                'activo': True,
+                'configurado_por': request.user,
+            },
+        )
+        registrar_auditoria(
+            accion='CONFIG',
+            modelo='SensorExterno',
+            objeto_id=sensor.id,
+            detalle=f'Jack {puerto} configurado como {tipo_sensor} en {dispositivo.nombre_instalacion}',
+            request=request,
+        )
+        messages.success(request, f'Puerto Jack {puerto} actualizado en {dispositivo.nombre_instalacion}.')
+
+    return redirect(request.META.get('HTTP_REFERER', 'dashboard_admin'))
+
+
+@login_required(login_url='login_web')
+@require_POST
+def guardar_parametro_sistema_web(request):
+    """Permite al Admin parametrizar funciones, mensajes y alertas sin valores fijos en código."""
+    if not es_administrador(request.user):
+        messages.error(request, 'Solo el Administrador puede modificar parámetros del sistema.')
+        return redirect('dashboard_admin')
+
+    clave = request.POST.get('clave', '').strip().upper().replace(' ', '_')
+    categoria = request.POST.get('categoria', 'FUNCION')
+    valor = request.POST.get('valor', '').strip()
+    descripcion = request.POST.get('descripcion', '').strip()
+    activo = request.POST.get('activo') == 'on'
+
+    if not clave or not valor:
+        messages.error(request, 'Clave y valor son obligatorios.')
+        return redirect('dashboard_admin')
+
+    param, _ = ParametroSistema.objects.update_or_create(
+        clave=clave,
+        defaults={
+            'categoria': categoria if categoria in ('FUNCION', 'MENSAJE', 'ALERTA') else 'FUNCION',
+            'valor': valor,
+            'descripcion': descripcion,
+            'activo': activo,
+            'actualizado_por': request.user,
+        },
+    )
+    registrar_auditoria(
+        accion='CONFIG',
+        modelo='ParametroSistema',
+        objeto_id=param.id,
+        detalle=f'Parámetro {clave} actualizado (activo={activo})',
+        request=request,
+    )
+    messages.success(request, f'Parámetro "{clave}" guardado correctamente.')
     return redirect('dashboard_admin')

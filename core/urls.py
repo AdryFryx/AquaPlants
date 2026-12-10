@@ -67,6 +67,9 @@ urlpatterns = [
     path('resolver-informe/', views.resolver_informe, name='resolver_informe'),
     path('informe-gestion/', views.informe_gestion_web, name='informe_gestion_web'),
     path('dispositivo/<int:dispositivo_id>/informe/', views.informe_dispositivo_web, name='informe_dispositivo_web'),
+    path('gestionar-sensor-jack/', views.gestionar_sensor_jack_web, name='gestionar_sensor_jack_web'),
+    path('guardar-parametro/', views.guardar_parametro_sistema_web, name='guardar_parametro_sistema_web'),
+    path('levantar-incidencia-terreno/', views.levantar_incidencia_terreno, name='levantar_incidencia_terreno'),
 
     # =================================================
     # RECUPERACIÓN SEGURA DE CONTRASEÑAS

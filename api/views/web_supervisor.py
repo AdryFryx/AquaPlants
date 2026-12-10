@@ -7,9 +7,10 @@ from django.contrib import messages
 from django.db.models import Count
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.conf import settings
 
-from ..models import InformeFalla, Medicion, AlertaGenerada, Dispositivo
-from ..permissions import es_administrador, es_supervisor
+from ..models import InformeFalla, Medicion, AlertaGenerada, Dispositivo, SensorExterno
+from ..permissions import es_administrador, es_supervisor, es_tecnico
 from ..services.auditoria import registrar_auditoria
 
 
@@ -53,7 +54,7 @@ def render_dashboard_supervisor(request):
         .values_list('dispositivo_id', flat=True)
         .distinct()
     )
-    dispositivos_asignados = list(Dispositivo.objects.filter(id__in=dispositivos_ids))
+    dispositivos_asignados = list(Dispositivo.objects.filter(id__in=dispositivos_ids).prefetch_related('sensores_externos'))
 
     alertas_activas = AlertaGenerada.objects.filter(
         medicion__dispositivo_id__in=dispositivos_ids,
@@ -73,6 +74,7 @@ def render_dashboard_supervisor(request):
         'AGUA': 'Nivel Agua',
         'NUT_A': 'Nutriente A',
         'NUT_B': 'Nutriente B',
+        'HUM_AMB': 'Humedad Ambiente'
     }
     alertas_var_labels = [mapa_vars.get(a['variable'], a['variable']) for a in alertas_por_var_qs]
     alertas_var_data = [a['total'] for a in alertas_por_var_qs]
@@ -161,6 +163,9 @@ def render_dashboard_supervisor(request):
         'fecha_hasta': fecha_hasta,
         'datos_graficos': datos_graficos,
         'tendencia_supervisor': tendencia_supervisor,
+        'app_version': getattr(settings, 'APP_VERSION', 'v2.0.0 — AquaBrain II'),
+        'puertos_jack': SensorExterno.PUERTOS_JACK,
+        'tipos_sensor_jack': SensorExterno.TIPOS_SENSOR,
     }
     return render(request, 'api/dashboard_supervisor.html', contexto)
 
@@ -168,16 +173,20 @@ def render_dashboard_supervisor(request):
 @login_required(login_url='login_web')
 @require_POST
 def resolver_informe(request):
-    if not (es_supervisor(request.user) or es_administrador(request.user)):
+    if not (es_supervisor(request.user) or es_tecnico(request.user) or es_administrador(request.user)):
         messages.error(request, 'No tienes permisos para resolver tickets.')
         return redirect('login_web')
 
     informe_id = request.POST.get('informe_id')
     comentario = request.POST.get('comentario', '').strip() or 'Resuelto sin comentarios adicionales.'
 
-    informe = get_object_or_404(InformeFalla, id=informe_id, estado='PENDIENTE')
+    informe = get_object_or_404(InformeFalla, id=informe_id, estado__in=['PENDIENTE', 'REVISION'])
 
-    if not es_administrador(request.user) and informe.supervisor_asignado_id != request.user.id:
+    es_asignado = (
+        informe.supervisor_asignado_id == request.user.id
+        or informe.tecnico_asignado_id == request.user.id
+    )
+    if not es_administrador(request.user) and not es_asignado:
         messages.error(request, 'Solo puedes resolver tickets asignados a tu cuenta.')
         return redirect('dashboard_admin')
 

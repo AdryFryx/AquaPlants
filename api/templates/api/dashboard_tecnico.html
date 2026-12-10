@@ -1,0 +1,274 @@
+{% extends 'api/base.html' %}
+{% load static %}
+
+{% block title %}Panel Técnico — AquaPlants · AquaBrain II{% endblock %}
+
+{% block body_content %}
+<nav class="navbar navbar-expand-lg navbar-dark ap-topbar shadow-sm">
+    <div class="container-fluid px-4">
+        <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{% url 'dashboard_admin' %}">
+            <img src="{% static 'img/logo.png' %}" alt="AquaPlants" height="32" class="rounded bg-white p-1">
+            <span>AquaPlants <small class="fw-normal opacity-75">| Panel Técnico</small></span>
+        </a>
+        <div class="d-flex align-items-center gap-3 text-white small">
+            <span><i class="bi bi-wrench-adjustable-circle me-1"></i> {{ request.user.get_full_name|default:request.user.username }}</span>
+            <a href="{% url 'logout_web' %}" class="btn btn-sm btn-outline-light">
+                <i class="bi bi-box-arrow-right"></i> Salir
+            </a>
+        </div>
+    </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show py-2 small">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- KPIs Rápidos -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm border-start border-4 border-warning">
+                <div class="card-body">
+                    <div class="text-muted small">Tickets Técnicos Pendientes</div>
+                    <div class="fs-2 fw-bold text-dark">{{ total_pendientes }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm border-start border-4 border-success">
+                <div class="card-body">
+                    <div class="text-muted small">Incidencias Resueltas</div>
+                    <div class="fs-2 fw-bold text-success">{{ total_resueltos }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card border-0 shadow-sm border-start border-4 border-primary">
+                <div class="card-body">
+                    <div class="text-muted small">Equipos AquaBrain II en Red</div>
+                    <div class="fs-2 fw-bold text-primary">{{ dispositivos|length }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navegación por Pestañas -->
+    <ul class="nav nav-tabs mb-3" id="tecnicoTabs" role="tablist">
+        <li class="nav-item">
+            <button class="nav-link active fw-bold text-success" data-bs-toggle="tab" data-bs-target="#tab-pendientes" type="button">
+                <i class="bi bi-tools me-1"></i> Tickets Asignados ({{ total_pendientes }})
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-bold text-success" data-bs-toggle="tab" data-bs-target="#tab-terreno" type="button">
+                <i class="bi bi-plus-circle me-1"></i> Levantar Incidencia en Terreno
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-bold text-success" data-bs-toggle="tab" data-bs-target="#tab-resueltos" type="button">
+                <i class="bi bi-check2-circle me-1"></i> Historial Resuelto
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link fw-bold text-success" data-bs-toggle="tab" data-bs-target="#tab-equipos" type="button">
+                <i class="bi bi-cpu me-1"></i> Equipos y Sensores Jack
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- TAB 1: TICKETS PENDIENTES -->
+        <div class="tab-pane fade show active" id="tab-pendientes">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Torre / Cliente</th>
+                                    <th>Tipo</th>
+                                    <th>Descripción</th>
+                                    <th>Fecha</th>
+                                    <th class="text-end">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in tickets_pendientes %}
+                                <tr>
+                                    <td class="fw-bold">#{{ t.id }}</td>
+                                    <td>
+                                        <div class="fw-bold">{{ t.dispositivo.nombre_instalacion }}</div>
+                                        <small class="text-muted">{{ t.dispositivo.usuario_encargado.get_full_name|default:t.dispositivo.usuario_encargado.username }}</small>
+                                    </td>
+                                    <td><span class="badge bg-info-subtle text-dark border">{{ t.get_tipo_incidencia_display }}</span></td>
+                                    <td class="small">{{ t.descripcion|default:t.reporte_cliente }}</td>
+                                    <td class="small text-nowrap">{{ t.fecha_creacion|date:"d/m/Y H:i" }}</td>
+                                    <td class="text-end text-nowrap">
+                                        <a href="{% url 'detalle_dispositivo_web' t.dispositivo.id %}" class="btn btn-sm btn-outline-secondary">
+                                            <i class="bi bi-graph-up"></i>
+                                        </a>
+                                        <button class="btn btn-sm btn-ap" data-bs-toggle="modal" data-bs-target="#modalResolver{{ t.id }}">
+                                            <i class="bi bi-check-lg"></i> Resolver
+                                        </button>
+                                    </td>
+                                </tr>
+
+                                <!-- Modal Resolver -->
+                                <div class="modal fade" id="modalResolver{{ t.id }}" tabindex="-1">
+                                    <div class="modal-dialog modal-dialog-centered">
+                                        <div class="modal-content">
+                                            <div class="modal-header ap-primary-bg text-white">
+                                                <h5 class="modal-title">Cerrar Ticket #{{ t.id }}</h5>
+                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                            </div>
+                                            <form method="POST" action="{% url 'resolver_informe' %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="informe_id" value="{{ t.id }}">
+                                                <div class="modal-body">
+                                                    <p class="small text-muted mb-2"><strong>Torre:</strong> {{ t.dispositivo.nombre_instalacion }}</p>
+                                                    <label class="form-label fw-bold small">Detalle de la intervención técnica</label>
+                                                    <textarea name="comentario" class="form-control" rows="3" required placeholder="Ej: Se reemplazó sensor de pH en Jack 1 y se calibró bomba de recirculación."></textarea>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+                                                    <button type="submit" class="btn btn-ap btn-sm">Confirmar Resolución</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% empty %}
+                                <tr><td colspan="6" class="text-center text-muted py-4">No tienes tickets técnicos pendientes.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 2: LEVANTAR INCIDENCIA EN TERRENO -->
+        <div class="tab-pane fade" id="tab-terreno">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3" style="color: #006633;">
+                        <i class="bi bi-geo-alt-fill me-1"></i> Reportar Incidencia tras Visita en Terreno
+                    </h5>
+                    <form method="POST" action="{% url 'levantar_incidencia_terreno' %}" class="row g-3">
+                        {% csrf_token %}
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">Dispositivo AquaBrain II</label>
+                            <select name="dispositivo_id" class="form-select" required>
+                                {% for d in dispositivos %}
+                                    <option value="{{ d.id }}">{{ d.nombre_instalacion }} ({{ d.mac_address }}) — {{ d.usuario_encargado.username }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small">Canal / Tipo de Incidencia</label>
+                            <select name="tipo_incidencia" class="form-select" required>
+                                <option value="TECNICA">Falla Técnica (Sensores / Bombas / Hardware)</option>
+                                <option value="PRODUCCION">Incidencia de Producción (Derivar a Supervisor/Admin)</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold small">Descripción del hallazgo en terreno</label>
+                            <textarea name="descripcion" class="form-control" rows="3" required placeholder="Detalla el desperfecto detectado en sensores, bombas de agua o estado del cultivo..."></textarea>
+                        </div>
+                        <div class="col-12 text-end">
+                            <button type="submit" class="btn btn-ap fw-bold">
+                                <i class="bi bi-send me-1"></i> Registrar Incidencia
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: HISTORIAL RESUELTO -->
+        <div class="tab-pane fade" id="tab-resueltos">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Torre</th>
+                                    <th>Resolución</th>
+                                    <th>Fecha Cierre</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in tickets_resueltos %}
+                                <tr>
+                                    <td>#{{ t.id }}</td>
+                                    <td class="fw-bold">{{ t.dispositivo.nombre_instalacion }}</td>
+                                    <td class="small">{{ t.comentario_resolucion }}</td>
+                                    <td class="small text-nowrap">{{ t.fecha_resolucion|date:"d/m/Y H:i" }}</td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="4" class="text-center text-muted py-4">Aún no registras tickets resueltos.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: EQUIPOS Y SENSORES JACK -->
+        <div class="tab-pane fade" id="tab-equipos">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Instalación</th>
+                                    <th>MAC</th>
+                                    <th>Estado</th>
+                                    <th>Sensores Externos (Jack 1–6)</th>
+                                    <th class="text-end">Ver</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for d in dispositivos %}
+                                <tr>
+                                    <td class="fw-bold">{{ d.nombre_instalacion }}</td>
+                                    <td><code>{{ d.mac_address }}</code></td>
+                                    <td>
+                                        {% if d.esta_en_linea %}
+                                            <span class="badge bg-success">En línea</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">Desconectado</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% for s in d.sensores_externos.all %}
+                                            <span class="badge bg-light text-dark border">Jack {{ s.puerto_jack }}: {{ s.nombre_personalizado|default:s.get_tipo_sensor_display }}</span>
+                                        {% empty %}
+                                            <span class="text-muted small">Solo sensores base</span>
+                                        {% endfor %}
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <a href="{% url 'detalle_dispositivo_web' d.id %}" class="btn btn-sm btn-outline-success">Telemetría</a>
+                                        <a href="{% url 'informe_dispositivo_web' d.id %}" class="btn btn-sm btn-outline-secondary">Informe</a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

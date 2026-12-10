@@ -1,1089 +1,635 @@
-<!DOCTYPE html>
+{% extends 'api/base.html' %}
 {% load static %}
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Panel Administrador - AquaPlants</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <style>
-        .layout-wrapper { display: flex; min-height: 100vh; }
-        .sidebar {
-            width: 240px;
-            background-color: #004D40;
-            color: #fff;
-            transition: width 0.25s ease;
-            flex-shrink: 0;
-            display: flex;
-            flex-direction: column;
-            position: sticky;
-            top: 0;
-            height: 100vh;
-        }
-        .sidebar.collapsed { width: 72px; }
-        .sidebar .nav-link {
-            color: rgba(255,255,255,0.85);
-            border-radius: 8px;
-            padding: 10px 14px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            white-space: nowrap;
-            overflow: hidden;
-        }
-        .sidebar .nav-link:hover, .sidebar .nav-link.active {
-            background-color: #00695C;
-            color: #fff;
-        }
-        .sidebar.collapsed .sidebar-text { display: none; }
-        .sidebar.collapsed .sidebar-header { justify-content: center !important; }
-        .main-content { flex-grow: 1; min-width: 0; }
-    </style>
-</head>
-<body class="bg-light">
-    <div class="layout-wrapper">
-        <!-- Barra Lateral Colapsable -->
-        <aside id="sidebarAdmin" class="sidebar p-3 shadow">
-            <div class="sidebar-header d-flex align-items-center justify-content-between mb-4">
-                <a href="#resumen" class="d-flex align-items-center text-white text-decoration-none fw-bold">
-                    <img src="{% static 'img/logo.png' %}" alt="AquaPlants" height="32" class="rounded">
-                </a>
-                <button id="btnToggleSidebar" class="btn btn-sm btn-outline-light border-0" title="Expandir / Contraer">
-                    <i class="bi bi-list fs-5"></i>
-                </button>
+
+{% block title %}Panel Administrador — AquaPlants · AquaBrain II{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+    .nav-pills .nav-link { color: #006633; font-weight: 600; }
+    .nav-pills .nav-link.active { background-color: #006633; color: #fff; }
+    .kpi-box { border-left: 4px solid #006633; }
+    #mapaRM { height: 380px; border-radius: 10px; z-index: 1; }
+</style>
+{% endblock %}
+
+{% block body_content %}
+<nav class="navbar navbar-expand-lg navbar-dark ap-topbar shadow-sm">
+    <div class="container-fluid px-4">
+        <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{% url 'dashboard_admin' %}">
+            <img src="{% static 'img/logo.png' %}" alt="AquaPlants" height="32" class="rounded bg-white p-1">
+            <span>AquaPlants <small class="fw-normal opacity-75">| Administración</small></span>
+        </a>
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'informe_gestion_web' %}" class="btn btn-sm btn-light fw-bold text-success">
+                <i class="bi bi-file-earmark-bar-graph"></i> Informe Global
+            </a>
+            <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#modalSeguridad">
+                <i class="bi bi-shield-lock"></i> Seguridad
+            </button>
+            <a href="{% url 'logout_web' %}" class="btn btn-sm btn-outline-light">
+                <i class="bi bi-box-arrow-right"></i> Salir
+            </a>
+        </div>
+    </div>
+</nav>
+
+<div class="container-fluid px-4 py-4">
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show py-2 small">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
+        {% endfor %}
+    {% endif %}
 
-            <ul class="nav flex-column gap-1 mb-auto">
-                <li class="nav-item">
-                    <a href="#resumen" class="nav-link active">
-                        <i class="bi bi-speedometer2 fs-5"></i>
-                        <span class="sidebar-text">Resumen y KPIs</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a href="#comparador" class="nav-link">
-                        <i class="bi bi-calendar-range fs-5"></i>
-                        <span class="sidebar-text">Comparador Histórico</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a href="#dispositivos" class="nav-link">
-                        <i class="bi bi-cpu fs-5"></i>
-                        <span class="sidebar-text">Dispositivos</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a href="#usuarios" class="nav-link">
-                        <i class="bi bi-people fs-5"></i>
-                        <span class="sidebar-text">Usuarios</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a href="{% url 'informe_gestion_web' %}" class="nav-link">
-                        <i class="bi bi-file-earmark-bar-graph fs-5"></i>
-                        <span class="sidebar-text">Informe de Gestión</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <button type="button" class="nav-link w-100 text-start border-0 bg-transparent" data-bs-toggle="modal" data-bs-target="#modalSeguridad">
-                        <i class="bi bi-shield-lock fs-5 text-warning"></i>
-                        <span class="sidebar-text">Seguridad (Bloqueo)</span>
-                    </button>
-                </li>
-            </ul>
-
-            <hr class="border-light opacity-25">
-            <div class="d-flex flex-column gap-2">
-                <small class="text-white-50 px-2 sidebar-text">
-                    <i class="bi bi-person-circle me-1"></i> {{ request.user.username }} ({{ rol }})
-                </small>
-                <a href="{% url 'logout_web' %}" class="nav-link text-danger bg-white bg-opacity-10">
-                    <i class="bi bi-box-arrow-left fs-5"></i>
-                    <span class="sidebar-text">Cerrar Sesión</span>
-                </a>
-            </div>
-        </aside>
-
-        <!-- Contenido Principal -->
-        <main class="main-content p-4" id="resumen">
-            {% if messages %}
-                {% for message in messages %}
-                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
-                    {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-                {% endfor %}
-            {% endif %}
-
-            <!-- KPIs Generales del Sistema -->
-            <div class="row g-3 mb-4">
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm border-start border-success border-4">
-                        <div class="card-body">
-                            <small class="text-muted fw-bold">DISPOSITIVOS TOTALES</small>
-                            <h2 class="fw-bold text-success mb-1">{{ kpi_total_dispositivos|default:0 }}</h2>
-                            <small class="text-success fw-semibold">{{ kpi_online|default:0 }} en línea</small> ·
-                            <small class="text-danger fw-semibold">{{ kpi_offline|default:0 }} offline</small>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm border-start border-primary border-4">
-                        <div class="card-body">
-                            <small class="text-muted fw-bold">CULTIVOS ACTIVOS</small>
-                            <h2 class="fw-bold text-primary mb-1">{{ kpi_cultivos_activos|default:0 }}</h2>
-                            <small class="text-muted">En monitoreo continuo</small>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm border-start border-danger border-4">
-                        <div class="card-body">
-                            <small class="text-muted fw-bold">ALERTAS DEL SISTEMA</small>
-                            <h2 class="fw-bold text-danger mb-1">{{ kpi_alertas_activas|default:0 }}</h2>
-                            <small class="text-muted">Activas · {{ kpi_alertas_resueltas|default:0 }} resueltas</small>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm border-start border-warning border-4">
-                        <div class="card-body">
-                            <small class="text-muted fw-bold">REPORTES POR ASIGNAR</small>
-                            <h2 class="fw-bold text-warning mb-1">{{ reportes_por_asignar|length }}</h2>
-                            <small class="text-muted">Pendientes de derivación</small>
-                        </div>
-                    </div>
+    <!-- KPIs Compactos -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm kpi-box h-100">
+                <div class="card-body py-3">
+                    <div class="text-muted small">Equipos AquaBrain II</div>
+                    <div class="fs-3 fw-bold text-success">{{ kpi_online }} / {{ kpi_total_dispositivos }}</div>
+                    <small class="text-muted">{{ kpi_offline }} desconectados</small>
                 </div>
             </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm kpi-box h-100">
+                <div class="card-body py-3">
+                    <div class="text-muted small">Cultivos Activos</div>
+                    <div class="fs-3 fw-bold text-dark">{{ kpi_cultivos_activos }}</div>
+                    <small class="text-muted">En seguimiento</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm kpi-box h-100">
+                <div class="card-body py-3">
+                    <div class="text-muted small">Alertas Activas</div>
+                    <div class="fs-3 fw-bold text-danger">{{ kpi_alertas_activas }}</div>
+                    <small class="text-muted">{{ kpi_alertas_resueltas }} resueltas</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card border-0 shadow-sm kpi-box h-100">
+                <div class="card-body py-3">
+                    <div class="text-muted small">Incidencias por Asignar</div>
+                    <div class="fs-3 fw-bold text-warning">{{ reportes_por_asignar|length }}</div>
+                    <small class="text-muted">Pendientes de triage</small>
+                </div>
+            </div>
+        </div>
+    </div>
 
-            <!-- Gráficos Estadísticos Generales -->
-            <div class="row g-3 mb-4">
-                <div class="col-md-6">
+    <!-- Pestañas Principales -->
+    <ul class="nav nav-pills bg-white p-2 rounded shadow-sm mb-4 gap-2" id="adminTabs" role="tablist">
+        <li class="nav-item">
+            <button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-resumen" type="button">
+                <i class="bi bi-geo-alt me-1"></i> Resumen y Mapa GPS
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-equipos" type="button">
+                <i class="bi bi-cpu me-1"></i> Equipos y Sensores Jack
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-comparador" type="button">
+                <i class="bi bi-calendar-range me-1"></i> Comparador Histórico
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-incidencias" type="button">
+                <i class="bi bi-tools me-1"></i> Incidencias
+                {% if reportes_por_asignar %}<span class="badge bg-danger ms-1">{{ reportes_por_asignar|length }}</span>{% endif %}
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-gestion" type="button">
+                <i class="bi bi-sliders me-1"></i> Usuarios y Parámetros
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- TAB 1: RESUMEN Y MAPA GPS -->
+        <div class="tab-pane fade show active" id="tab-resumen">
+            <div class="row g-4">
+                <div class="col-lg-8">
                     <div class="card border-0 shadow-sm h-100">
-                        <div class="card-header bg-white fw-bold text-success">
-                            <i class="bi bi-pie-chart"></i> Distribución de Cultivos Activos
-                        </div>
-                        <div class="card-body" style="height: 240px;">
-                            <canvas id="chartCultivosAdmin"></canvas>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="card-header bg-white fw-bold text-primary">
-                            <i class="bi bi-bar-chart"></i> Estado de Tickets de Soporte
-                        </div>
-                        <div class="card-body" style="height: 240px;">
-                            <canvas id="chartTicketsAdmin"></canvas>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Mapa de Red de Agua (RM por Comunas) + Alertas de Cosecha -->
-            <div class="row g-3 mb-4">
-                <div class="col-lg-7">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                            <span class="fw-bold text-success">
-                                <i class="bi bi-geo-alt-fill"></i> Estado de la Red de Agua — Región Metropolitana (Por Comunas)
-                            </span>
-                            <div class="d-flex gap-3 small">
-                                <span><span class="badge rounded-pill" style="background:#10B981;">&nbsp;</span> Bien</span>
-                                <span><span class="badge rounded-pill" style="background:#F59E0B;">&nbsp;</span> Alerta</span>
-                                <span><span class="badge rounded-pill" style="background:#EF4444;">&nbsp;</span> Problemas de red</span>
+                        <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+                            <span style="color: #006633;"><i class="bi bi-map"></i> Georreferenciación GPS — Red AquaBrain II</span>
+                            <div class="small">
+                                <span class="badge bg-success">Bien</span>
+                                <span class="badge bg-warning text-dark">Alerta</span>
+                                <span class="badge bg-danger">Crítico</span>
                             </div>
                         </div>
-                        <div class="card-body p-2">
-                            <div id="mapaRmAgua" style="height: 340px; width: 100%; border-radius: 10px;"></div>
+                        <div class="card-body">
+                            <div id="mapaRM"></div>
                         </div>
                     </div>
                 </div>
-                <div class="col-lg-5">
+                <div class="col-lg-4">
                     <div class="card border-0 shadow-sm h-100">
-                        <div class="card-header bg-white fw-bold text-success">
-                            <i class="bi bi-calendar-check"></i> Pronóstico y Alertas de Cosecha
+                        <div class="card-header bg-white fw-bold" style="color: #006633;">
+                            <i class="bi bi-calendar-check"></i> Próximas Cosechas
                         </div>
-                        <div class="card-body p-0" style="max-height: 360px; overflow-y: auto;">
+                        <div class="card-body p-0">
                             <ul class="list-group list-group-flush">
-                                {% for c in cultivos_cosecha %}
-                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                {% for c in cultivos_cosecha|slice:":8" %}
+                                <li class="list-group-item d-flex justify-content-between align-items-center small">
                                     <div>
-                                        <strong>{{ c.tipo_planta }}</strong> <small class="text-muted">({{ c.dispositivo.nombre_instalacion }})</small><br>
-                                        <small class="{% if c.listo_para_cosechar %}text-success fw-bold{% else %}text-muted{% endif %}">
-                                            {{ c.mensaje_cosecha }}
-                                        </small>
+                                        <div class="fw-bold">{{ c.tipo_planta }}</div>
+                                        <span class="text-muted">{{ c.dispositivo.nombre_instalacion }}</span>
                                     </div>
-                                    <span class="badge {% if c.listo_para_cosechar %}bg-success{% else %}bg-secondary{% endif %}">
-                                        {{ c.fecha_estimada_cosecha|date:"d/m/Y" }}
+                                    <span class="badge {% if c.listo_para_cosechar %}bg-success{% else %}bg-light text-dark border{% endif %}">
+                                        {% if c.listo_para_cosechar %}¡Lista!{% else %}{{ c.dias_para_cosecha }} días{% endif %}
                                     </span>
                                 </li>
                                 {% empty %}
-                                <li class="list-group-item text-center text-muted py-4">No hay cultivos activos.</li>
+                                <li class="list-group-item text-muted small">Sin cultivos activos.</li>
                                 {% endfor %}
                             </ul>
                         </div>
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- COMPARADOR HISTÓRICO POR CULTIVO (FECHA A vs. FECHA B) -->
-            <div id="comparador" class="card border-0 shadow-sm mb-5">
-                <div class="card-header text-white fw-bold d-flex justify-content-between align-items-center" style="background-color: #004D40;">
-                    <span><i class="bi bi-calendar2-range me-1"></i> Comparador Histórico por Cultivo (Fecha A vs. Fecha B)</span>
-                    {% if cultivo_sel %}
-                    <small class="opacity-75">{{ cultivo_sel.tipo_planta }} · {{ cultivo_sel.dispositivo.nombre_instalacion }}</small>
-                    {% endif %}
+        <!-- TAB 2: EQUIPOS Y SENSORES JACK (1-6) -->
+        <div class="tab-pane fade" id="tab-equipos">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-bold" style="color: #006633;"><i class="bi bi-cpu"></i> Torres AquaBrain II Registradas</span>
+                    <button class="btn btn-sm btn-ap" data-bs-toggle="modal" data-bs-target="#modalCrearCliente">
+                        <i class="bi bi-plus-lg"></i> Nuevo Cliente + Equipo
+                    </button>
                 </div>
-                <div class="card-body">
-                    <form method="GET" action="#comparador" class="row g-2 align-items-end mb-4">
-                        <div class="col-md-4">
-                            <label class="form-label small fw-bold mb-1">Cultivo / Instalación</label>
-                            <select name="cultivo_id" class="form-select form-select-sm">
-                                {% for c in todos_cultivos %}
-                                <option value="{{ c.id }}" {% if cultivo_sel and c.id == cultivo_sel.id %}selected{% endif %}>
-                                    {{ c.tipo_planta }} — {{ c.dispositivo.nombre_instalacion }} ({% if c.activo %}Activo{% else %}Histórico{% endif %})
-                                </option>
-                                {% empty %}
-                                <option value="">Sin cultivos registrados</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-bold mb-1">Fecha 1 (Referencia)</label>
-                            <input type="date" name="fecha_a" value="{{ fecha_a_str }}" max="{{ hoy_str }}" class="form-control form-control-sm" required>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-bold mb-1">Fecha 2 (Comparar)</label>
-                            <input type="date" name="fecha_b" value="{{ fecha_b_str }}" max="{{ hoy_str }}" class="form-control form-control-sm" required>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-bold mb-1">Variable en Gráfico</label>
-                            <select name="variable_comp" class="form-select form-select-sm">
-                                <option value="temperatura" {% if variable_comp == 'temperatura' %}selected{% endif %}>Temperatura (°C)</option>
-                                <option value="ph" {% if variable_comp == 'ph' %}selected{% endif %}>pH</option>
-                                <option value="nivel_agua" {% if variable_comp == 'nivel_agua' %}selected{% endif %}>Nivel de Agua (%)</option>
-                                <option value="nutriente_a" {% if variable_comp == 'nutriente_a' %}selected{% endif %}>Nutriente A</option>
-                                <option value="nutriente_b" {% if variable_comp == 'nutriente_b' %}selected{% endif %}>Nutriente B</option>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <button type="submit" class="btn btn-sm btn-success w-100 fw-bold">
-                                <i class="bi bi-funnel"></i> Comparar
-                            </button>
-                        </div>
-                    </form>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Instalación / MAC</th>
+                                    <th>Cliente</th>
+                                    <th>Estado</th>
+                                    <th>Sensores Externos (Jack 1–6)</th>
+                                    <th class="text-end">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for d in dispositivos %}
+                                <tr>
+                                    <td>
+                                        <div class="fw-bold">{{ d.nombre_instalacion }}</div>
+                                        <code class="small">{{ d.mac_address }}</code>
+                                    </td>
+                                    <td class="small">{{ d.usuario_encargado.get_full_name|default:d.usuario_encargado.username }}</td>
+                                    <td>
+                                        {% if d.esta_en_linea %}
+                                            <span class="badge bg-success">En línea</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">Desconectado</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% for s in d.sensores_externos.all %}
+                                            <span class="badge bg-success-subtle text-success border border-success me-1 mb-1">
+                                                J{{ s.puerto_jack }}: {{ s.nombre_personalizado|default:s.get_tipo_sensor_display }}
+                                            </span>
+                                        {% empty %}
+                                            <span class="text-muted small">Solo sensores base</span>
+                                        {% endfor %}
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <a href="{% url 'detalle_dispositivo_web' d.id %}" class="btn btn-sm btn-outline-success" title="Telemetría"><i class="bi bi-graph-up"></i></a>
+                                        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalJack{{ d.id }}" title="Configurar 6 Sensores Jack"><i class="bi bi-plug"></i> Jack</button>
+                                        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalConfig{{ d.id }}" title="GPS y Cultivo"><i class="bi bi-gear"></i></button>
+                                        <a href="{% url 'informe_dispositivo_web' d.id %}" class="btn btn-sm btn-outline-dark" title="Informe"><i class="bi bi-file-earmark-text"></i></a>
+                                    </td>
+                                </tr>
 
-                    {% if resumen_a and resumen_b %}
-                    <div class="row g-3">
-                        <div class="col-lg-5">
-                            <div class="table-responsive">
-                                <table class="table table-sm table-hover align-middle mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Indicador</th>
-                                            <th class="text-center text-primary">{{ resumen_a.fecha_display }}</th>
-                                            <th class="text-center text-success">{{ resumen_b.fecha_display }}</th>
-                                            <th class="text-center">Δ Dif.</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr>
-                                            <td class="fw-semibold">Mediciones</td>
-                                            <td class="text-center">{{ resumen_a.total_mediciones }}</td>
-                                            <td class="text-center">{{ resumen_b.total_mediciones }}</td>
-                                            <td class="text-center text-muted">—</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="fw-semibold">Temperatura (°C)</td>
-                                            <td class="text-center">{{ resumen_a.temperatura|default_if_none:"S/D" }}</td>
-                                            <td class="text-center">{{ resumen_b.temperatura|default_if_none:"S/D" }}</td>
-                                            <td class="text-center fw-bold">{{ deltas.temperatura|default_if_none:"—" }}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="fw-semibold">pH</td>
-                                            <td class="text-center">{{ resumen_a.ph|default_if_none:"S/D" }}</td>
-                                            <td class="text-center">{{ resumen_b.ph|default_if_none:"S/D" }}</td>
-                                            <td class="text-center fw-bold">{{ deltas.ph|default_if_none:"—" }}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="fw-semibold">Nivel de Agua (%)</td>
-                                            <td class="text-center">{{ resumen_a.nivel_agua|default_if_none:"S/D" }}</td>
-                                            <td class="text-center">{{ resumen_b.nivel_agua|default_if_none:"S/D" }}</td>
-                                            <td class="text-center fw-bold">{{ deltas.nivel_agua|default_if_none:"—" }}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="fw-semibold">Nutriente A</td>
-                                            <td class="text-center">{{ resumen_a.nutriente_a|default_if_none:"S/D" }}</td>
-                                            <td class="text-center">{{ resumen_b.nutriente_a|default_if_none:"S/D" }}</td>
-                                            <td class="text-center fw-bold">{{ deltas.nutriente_a|default_if_none:"—" }}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="fw-semibold">Nutriente B</td>
-                                            <td class="text-center">{{ resumen_a.nutriente_b|default_if_none:"S/D" }}</td>
-                                            <td class="text-center">{{ resumen_b.nutriente_b|default_if_none:"S/D" }}</td>
-                                            <td class="text-center fw-bold">{{ deltas.nutriente_b|default_if_none:"—" }}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="fw-semibold">Estabilidad (%)</td>
-                                            <td class="text-center">{{ resumen_a.estabilidad|default_if_none:"S/D" }}{% if resumen_a.estabilidad is not None %}%{% endif %}</td>
-                                            <td class="text-center">{{ resumen_b.estabilidad|default_if_none:"S/D" }}{% if resumen_b.estabilidad is not None %}%{% endif %}</td>
-                                            <td class="text-center fw-bold">{{ deltas.estabilidad|default_if_none:"—" }}</td>
-                                        </tr>
-                                        <tr>
-                                            <td class="fw-semibold">Alertas del día</td>
-                                            <td class="text-center"><span class="badge bg-secondary">{{ resumen_a.alertas }}</span></td>
-                                            <td class="text-center"><span class="badge bg-secondary">{{ resumen_b.alertas }}</span></td>
-                                            <td class="text-center fw-bold">{{ deltas.alertas|default_if_none:"—" }}</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="col-lg-7">
-                            <div style="height: 270px;">
-                                <canvas id="chartComparadorHistorico"></canvas>
-                            </div>
-                            {% if resumen_a.total_mediciones == 0 and resumen_b.total_mediciones == 0 %}
-                            <p class="text-center text-muted small mt-2 mb-0">
-                                No se encontraron mediciones en ninguna de las dos fechas seleccionadas.
-                            </p>
-                            {% endif %}
-                        </div>
-                    </div>
-                    {% else %}
-                    <div class="alert alert-light text-center text-muted mb-0">
-                        Registra al menos un cultivo para utilizar el comparador histórico.
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-
-            {% if reportes_por_asignar %}
-            <div class="card shadow-sm border-danger mb-5">
-                <div class="card-header bg-danger text-white fw-bold">
-                    <i class="bi bi-bell-fill"></i> Reportes de Clientes por Revisar ({{ reportes_por_asignar|length }})
-                </div>
-                <div class="card-body table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Torre / Dispositivo</th>
-                                <th>Cliente</th>
-                                <th>Reporte del Cliente</th>
-                                <th>Fecha</th>
-                                <th>Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for rep in reportes_por_asignar %}
-                            <tr>
-                                <td class="fw-bold">{{ rep.dispositivo.nombre_instalacion }}</td>
-                                <td>{{ rep.dispositivo.usuario_encargado.first_name }} {{ rep.dispositivo.usuario_encargado.last_name }}</td>
-                                <td><span class="badge bg-warning text-dark text-wrap text-start">{{ rep.reporte_cliente }}</span></td>
-                                <td><small>{{ rep.fecha_creacion|date:"d/m/Y H:i" }}</small></td>
-                                <td>
-                                    <a href="{% url 'detalle_dispositivo_web' rep.dispositivo.id %}" class="btn btn-sm btn-outline-success fw-bold mb-1">
-                                        <i class="bi bi-graph-up"></i> Ver Gráficas
-                                    </a>
-                                    <button type="button" class="btn btn-sm btn-danger fw-bold mb-1" data-bs-toggle="modal" data-bs-target="#modalAsignarRep{{ rep.id }}">
-                                        <i class="bi bi-send"></i> Detallar y Asignar
-                                    </button>
-
-                                    <!-- Modal Detallar y Asignar a Supervisor -->
-                                    <div class="modal fade" id="modalAsignarRep{{ rep.id }}" tabindex="-1" aria-hidden="true">
-                                        <div class="modal-dialog">
-                                            <div class="modal-content text-start">
-                                                <div class="modal-header bg-danger text-white">
-                                                    <h5 class="modal-title fw-bold">Detallar y Derivar a Supervisor</h5>
-                                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                                </div>
-                                                <form action="{% url 'asignar_reporte_cliente' %}" method="POST">
-                                                    {% csrf_token %}
-                                                    <div class="modal-body">
-                                                        <input type="hidden" name="informe_id" value="{{ rep.id }}">
-                                                        <p class="mb-1"><strong>Torre:</strong> {{ rep.dispositivo.nombre_instalacion }}</p>
-                                                        <div class="alert alert-warning py-2">
-                                                            <strong>Lo que reportó el cliente:</strong><br>
-                                                            {{ rep.reporte_cliente }}
-                                                        </div>
-                                                        <div class="mb-3">
-                                                            <label class="form-label fw-bold">Asignar a Supervisor:</label>
-                                                            <select name="supervisor_id" class="form-select" required>
-                                                                <option value="" disabled selected>Selecciona un supervisor...</option>
-                                                                {% for sup in supervisores %}
-                                                                    <option value="{{ sup.id }}">{{ sup.first_name }} {{ sup.last_name }} (@{{ sup.username }})</option>
-                                                                {% endfor %}
-                                                            </select>
-                                                        </div>
-                                                        <div class="mb-3">
-                                                            <label class="form-label fw-bold">Detalle técnico del Administrador:</label>
-                                                            <textarea name="descripcion" class="form-control" rows="3" placeholder="Ej: Revisé las gráficas y el nivel de agua cayó a 0% a las 18:30..." required></textarea>
-                                                        </div>
+                                <!-- Modal 6 Sensores Jack -->
+                                <div class="modal fade" id="modalJack{{ d.id }}" tabindex="-1">
+                                    <div class="modal-dialog modal-lg modal-dialog-centered">
+                                        <div class="modal-content">
+                                            <div class="modal-header ap-primary-bg text-white">
+                                                <h5 class="modal-title"><i class="bi bi-plug"></i> Sensores Externos Jack (1–6) — {{ d.nombre_instalacion }}</h5>
+                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                            </div>
+                                            <div class="modal-body">
+                                                <h6 class="fw-bold small text-muted mb-2">Sensores Conectados Actualmente</h6>
+                                                <div class="list-group mb-3">
+                                                    {% for s in d.sensores_externos.all %}
+                                                    <div class="list-group-item d-flex justify-content-between align-items-center py-2">
+                                                        <span class="small"><strong>Jack {{ s.puerto_jack }}:</strong> {{ s.nombre_personalizado|default:s.get_tipo_sensor_display }} {% if s.unidad %}({{ s.unidad }}){% endif %}</span>
+                                                        <form method="POST" action="{% url 'gestionar_sensor_jack_web' %}" class="m-0">
+                                                            {% csrf_token %}
+                                                            <input type="hidden" name="accion" value="eliminar">
+                                                            <input type="hidden" name="dispositivo_id" value="{{ d.id }}">
+                                                            <input type="hidden" name="sensor_id" value="{{ s.id }}">
+                                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0">Quitar</button>
+                                                        </form>
                                                     </div>
-                                                    <div class="modal-footer">
-                                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                                        <button type="submit" class="btn btn-danger fw-bold">Enviar al Supervisor</button>
+                                                    {% empty %}
+                                                    <div class="list-group-item text-muted small">Sin sensores externos configurados.</div>
+                                                    {% endfor %}
+                                                </div>
+                                                <hr>
+                                                <h6 class="fw-bold small text-success mb-2">Agregar / Reemplazar Sensor en Puerto Jack</h6>
+                                                <form method="POST" action="{% url 'gestionar_sensor_jack_web' %}" class="row g-2">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="accion" value="guardar">
+                                                    <input type="hidden" name="dispositivo_id" value="{{ d.id }}">
+                                                    <div class="col-md-3">
+                                                        <select name="puerto_jack" class="form-select form-select-sm" required>
+                                                            {% for num, label in puertos_jack %}<option value="{{ num }}">{{ label }}</option>{% endfor %}
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-4">
+                                                        <select name="tipo_sensor" class="form-select form-select-sm" required>
+                                                            {% for cod, nombre in tipos_sensor_jack %}<option value="{{ cod }}">{{ nombre }}</option>{% endfor %}
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-3">
+                                                        <input type="text" name="nombre_personalizado" class="form-control form-control-sm" placeholder="Etiqueta (opcional)">
+                                                    </div>
+                                                    <div class="col-md-2">
+                                                        <button type="submit" class="btn btn-sm btn-ap w-100">Guardar</button>
                                                     </div>
                                                 </form>
                                             </div>
                                         </div>
                                     </div>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            {% endif %}
+                                </div>
 
-            <!-- GESTIÓN DE DISPOSITIVOS -->
-            <h3 id="dispositivos" class="mb-4 text-success"><i class="bi bi-cpu"></i> Gestión de Dispositivos</h3>
-            <div class="card shadow-sm mb-5 border-0">
-                <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Instalación</th>
-                                    <th>MAC Address</th>
-                                    <th>Cliente Encargado</th>
-                                    <th>Estado</th>
-                                    <th>Acciones</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for disp in dispositivos %}
-                                <tr>
-                                    <td class="fw-bold">
-                                        <a href="{% url 'detalle_dispositivo_web' disp.id %}" class="text-decoration-none text-success">
-                                            <i class="bi bi-graph-up-arrow me-1"></i>{{ disp.nombre_instalacion }}
-                                        </a>
-                                    </td>
-                                    <td><span class="badge bg-secondary">{{ disp.mac_address }}</span></td>
-                                    <td>{{ disp.usuario_encargado.first_name }} {{ disp.usuario_encargado.last_name }} (@{{ disp.usuario_encargado.username }})</td>
-                                    <td>
-                                        <form action="{% url 'cambiar_estado_dispositivo' %}" method="POST" class="m-0 p-0">
-                                            {% csrf_token %}
-                                            <input type="hidden" name="dispositivo_id" value="{{ disp.id }}">
-                                            {% if disp.estado_conexion %}
-                                                <button type="submit" class="badge bg-success border-0 px-3 py-2" title="Clic para marcar como desconectado" style="cursor: pointer;">
-                                                    <i class="bi bi-wifi"></i> En línea
-                                                </button>
-                                            {% else %}
-                                                <button type="submit" class="badge bg-danger border-0 px-3 py-2" title="Clic para marcar como conectado" style="cursor: pointer;">
-                                                    <i class="bi bi-wifi-off"></i> Desconectado
-                                                </button>
-                                            {% endif %}
-                                        </form>
-                                    </td>
-                                    <td>
-                                        <button type="button" class="btn btn-sm btn-warning fw-bold text-dark mb-1" data-bs-toggle="modal" data-bs-target="#modalFalla{{ disp.id }}">
-                                            <i class="bi bi-exclamation-triangle"></i> Reportar Falla
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-info fw-bold text-dark mb-1" data-bs-toggle="modal" data-bs-target="#modalConfig{{ disp.id }}">
-                                            <i class="bi bi-geo-alt"></i> Configurar & Mapa
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-danger fw-bold text-white mb-1" data-bs-toggle="modal" data-bs-target="#modalEliminarDisp{{ disp.id }}">
-                                            <i class="bi bi-trash"></i> Eliminar
-                                        </button>
-
-                                        <!-- Modal Reportar Falla -->
-                                        <div class="modal fade" id="modalFalla{{ disp.id }}" tabindex="-1" aria-hidden="true">
-                                            <div class="modal-dialog">
-                                                <div class="modal-content text-start">
-                                                    <div class="modal-header bg-warning">
-                                                        <h5 class="modal-title fw-bold text-dark"><i class="bi bi-tools"></i> Nuevo Informe de Falla</h5>
-                                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                                    </div>
-                                                    <form action="{% url 'crear_informe' %}" method="POST">
-                                                        {% csrf_token %}
-                                                        <div class="modal-body">
-                                                            <p><strong>Dispositivo:</strong> {{ disp.nombre_instalacion }} ({{ disp.mac_address }})</p>
-                                                            <input type="hidden" name="dispositivo_id" value="{{ disp.id }}">
-                                                            <div class="mb-3">
-                                                                <label class="form-label fw-bold">Asignar a Supervisor:</label>
-                                                                <select name="supervisor_id" class="form-select" required>
-                                                                    <option value="" disabled selected>Selecciona un supervisor...</option>
-                                                                    {% for sup in supervisores %}
-                                                                        <option value="{{ sup.id }}">{{ sup.first_name }} {{ sup.last_name }} (@{{ sup.username }})</option>
-                                                                    {% endfor %}
-                                                                </select>
-                                                            </div>
-                                                            <div class="mb-3">
-                                                                <label class="form-label fw-bold">Descripción del problema:</label>
-                                                                <textarea name="descripcion" class="form-control" rows="3" placeholder="Ej: La bomba de agua no responde o el nivel de pH es crítico..." required></textarea>
-                                                            </div>
-                                                        </div>
-                                                        <div class="modal-footer">
-                                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                                            <button type="submit" class="btn btn-primary text-dark fw-bold" style="background-color: #00BFA5; border: none;">Enviar Informe</button>
-                                                        </div>
-                                                    </form>
-                                                </div>
+                                <!-- Modal Configurar GPS / Torre -->
+                                <div class="modal fade" id="modalConfig{{ d.id }}" tabindex="-1">
+                                    <div class="modal-dialog modal-dialog-centered">
+                                        <div class="modal-content">
+                                            <div class="modal-header ap-primary-bg text-white">
+                                                <h5 class="modal-title">Configurar {{ d.nombre_instalacion }}</h5>
+                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                             </div>
-                                        </div>
-
-                                        <!-- Modal Configurar GPS y Cultivo -->
-                                        <div class="modal fade" id="modalConfig{{ disp.id }}" tabindex="-1" aria-hidden="true">
-                                            <div class="modal-dialog modal-lg">
-                                                <div class="modal-content text-start">
-                                                    <div class="modal-header bg-info text-dark">
-                                                        <h5 class="modal-title fw-bold"><i class="bi bi-gear"></i> Configuración: {{ disp.nombre_instalacion }}</h5>
-                                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                            <form method="POST" action="{% url 'configurar_torre_web' %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="dispositivo_id" value="{{ d.id }}">
+                                                <div class="modal-body row g-2">
+                                                    <div class="col-6">
+                                                        <label class="form-label small fw-bold">Latitud GPS</label>
+                                                        <input type="text" name="latitud" class="form-control form-control-sm" value="{{ d.latitud|default:'' }}">
                                                     </div>
-                                                    <form action="{% url 'configurar_torre_web' %}" method="POST">
-                                                        {% csrf_token %}
-                                                        <div class="modal-body">
-                                                            <input type="hidden" name="dispositivo_id" value="{{ disp.id }}">
-                                                            <h6 class="fw-bold border-bottom pb-2 text-info">1. Ubicación GPS (Google Maps)</h6>
-                                                            <div class="row mb-3">
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label">Latitud</label>
-                                                                    <input type="text" name="latitud" class="form-control" value="{{ disp.latitud|stringformat:'s'|default:'' }}" placeholder="Ej: -33.4569">
-                                                                </div>
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label">Longitud</label>
-                                                                    <input type="text" name="longitud" class="form-control" value="{{ disp.longitud|stringformat:'s'|default:'' }}" placeholder="Ej: -70.6482">
-                                                                </div>
-                                                            </div>
-                                                            {% if disp.latitud and disp.longitud %}
-                                                            <div class="mb-4 shadow-sm p-1 border rounded">
-                                                                <iframe width="100%" height="250" style="border:0; border-radius: 4px;" loading="lazy" allowfullscreen src="https://maps.google.com/maps?q={{ disp.latitud|stringformat:'s' }},{{ disp.longitud|stringformat:'s' }}&z=15&output=embed"></iframe>
-                                                            </div>
-                                                            {% else %}
-                                                            <div class="alert alert-secondary text-center mb-4">
-                                                                <i class="bi bi-map"></i> Guarda las coordenadas para visualizar el mapa de la torre.
-                                                            </div>
-                                                            {% endif %}
-                                                            <h6 class="fw-bold border-bottom pb-2 text-info">2. Parámetros del Algoritmo</h6>
-                                                            <div class="row">
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label">Tipo de Cultivo</label>
-                                                                    <input type="text" name="tipo_planta" class="form-control" value="{{ disp.cultivo_activo.tipo_planta|default:'Lechuga' }}">
-                                                                </div>
-                                                                <div class="col-md-6">
-                                                                    <label class="form-label">Ciclo Estimado (Semanas)</label>
-                                                                    <input type="number" name="semanas_ciclo" class="form-control" value="{{ disp.cultivo_activo.semanas_ciclo|default:4 }}" min="1">
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                        <div class="modal-footer">
-                                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                                            <button type="submit" class="btn btn-info fw-bold text-dark">Guardar Configuración</button>
-                                                        </div>
-                                                    </form>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <!-- Modal Eliminar Dispositivo -->
-                                        <div class="modal fade" id="modalEliminarDisp{{ disp.id }}" tabindex="-1" aria-hidden="true">
-                                            <div class="modal-dialog">
-                                                <div class="modal-content text-start">
-                                                    <div class="modal-header bg-danger text-white">
-                                                        <h5 class="modal-title fw-bold"><i class="bi bi-trash"></i> Eliminar Dispositivo</h5>
-                                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                    <div class="col-6">
+                                                        <label class="form-label small fw-bold">Longitud GPS</label>
+                                                        <input type="text" name="longitud" class="form-control form-control-sm" value="{{ d.longitud|default:'' }}">
                                                     </div>
-                                                    <form action="{% url 'eliminar_dispositivo_web' %}" method="POST">
-                                                        {% csrf_token %}
-                                                        <div class="modal-body">
-                                                            <input type="hidden" name="dispositivo_id" value="{{ disp.id }}">
-                                                            <p>¿Estás seguro de que deseas eliminar la torre <strong>{{ disp.nombre_instalacion }}</strong> ({{ disp.mac_address }})?</p>
-                                                            <p class="text-danger fw-bold"><i class="bi bi-exclamation-triangle"></i> ¡ATENCIÓN! Se borrará todo el historial de mediciones (Agua, pH, Nutrientes), cultivos y alertas de este equipo. Esta acción no se puede deshacer.</p>
-                                                        </div>
-                                                        <div class="modal-footer">
-                                                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                                            <button type="submit" class="btn btn-danger fw-bold">Sí, Eliminar Torre</button>
-                                                        </div>
-                                                    </form>
                                                 </div>
-                                            </div>
+                                                <div class="modal-footer">
+                                                    <button type="submit" class="btn btn-sm btn-ap">Guardar GPS</button>
+                                                </div>
+                                            </form>
                                         </div>
-                                    </td>
-                                </tr>
+                                    </div>
+                                </div>
                                 {% empty %}
-                                <tr>
-                                    <td colspan="5" class="text-center text-muted py-3">No hay dispositivos registrados en el sistema.</td>
-                                </tr>
+                                <tr><td colspan="5" class="text-center text-muted py-4">No hay equipos registrados.</td></tr>
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- GESTIÓN DE USUARIOS CON PESTAÑAS -->
-            <div id="usuarios" class="d-flex justify-content-between align-items-center mb-3 mt-5">
-                <h3 class="text-primary m-0"><i class="bi bi-people"></i> Gestión de Usuarios</h3>
-                <div>
-                    <button class="btn btn-primary fw-bold me-2" data-bs-toggle="modal" data-bs-target="#modalNuevoCliente">
-                        <i class="bi bi-person-plus"></i> Nuevo Cliente
-                    </button>
-                    <button class="btn btn-secondary fw-bold" data-bs-toggle="modal" data-bs-target="#modalNuevoEmpleado">
-                        <i class="bi bi-shield-lock"></i> Nuevo Empleado
-                    </button>
+        <!-- TAB 3: COMPARADOR HISTÓRICO -->
+        <div class="tab-pane fade" id="tab-comparador">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-bold" style="color: #006633;">
+                    <i class="bi bi-calendar-range"></i> Comparador Histórico por Cultivo (Fecha A vs. Fecha B)
                 </div>
-            </div>
-
-            <ul class="nav nav-tabs mb-3" id="myTab" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link active fw-bold" id="clientes-tab" data-bs-toggle="tab" data-bs-target="#clientes" type="button" role="tab">Clientes (App Móvil)</button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link fw-bold" id="equipo-tab" data-bs-toggle="tab" data-bs-target="#equipo" type="button" role="tab">Equipo Interno (Staff)</button>
-                </li>
-            </ul>
-
-            <div class="tab-content" id="myTabContent">
-                <div class="tab-pane fade show active" id="clientes" role="tabpanel">
-                    <div class="card shadow-sm border-0 mb-5">
-                        <div class="card-body table-responsive">
-                            <table class="table table-hover align-middle">
+                <div class="card-body">
+                    <form method="GET" class="row g-2 align-items-end mb-4">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">Cultivo</label>
+                            <select name="cultivo_id" class="form-select form-select-sm">
+                                {% for c in todos_cultivos %}
+                                    <option value="{{ c.id }}" {% if cultivo_sel and c.id == cultivo_sel.id %}selected{% endif %}>
+                                        {{ c.tipo_planta }} — {{ c.dispositivo.nombre_instalacion }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold">Fecha 1</label>
+                            <input type="date" name="fecha_a" max="{{ hoy_str }}" value="{{ fecha_a_str }}" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold">Fecha 2</label>
+                            <input type="date" name="fecha_b" max="{{ hoy_str }}" value="{{ fecha_b_str }}" class="form-control form-control-sm">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-bold">Variable</label>
+                            <select name="variable_comp" class="form-select form-select-sm">
+                                <option value="temperatura" {% if variable_comp == 'temperatura' %}selected{% endif %}>Temperatura</option>
+                                <option value="ph" {% if variable_comp == 'ph' %}selected{% endif %}>pH</option>
+                                <option value="nivel_agua" {% if variable_comp == 'nivel_agua' %}selected{% endif %}>Nivel Agua</option>
+                                <option value="nutriente_a" {% if variable_comp == 'nutriente_a' %}selected{% endif %}>Nutriente A</option>
+                                <option value="nutriente_b" {% if variable_comp == 'nutriente_b' %}selected{% endif %}>Nutriente B</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-sm btn-ap w-100 fw-bold">Comparar</button>
+                        </div>
+                    </form>
+                    {% if resumen_a and resumen_b %}
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <table class="table table-sm table-bordered small mb-0">
                                 <thead class="table-light">
-                                    <tr>
-                                        <th>Usuario</th>
-                                        <th>Nombre</th>
-                                        <th>Correo</th>
-                                        <th>Acciones</th>
-                                    </tr>
+                                    <tr><th>Indicador</th><th>{{ resumen_a.fecha_display }}</th><th>{{ resumen_b.fecha_display }}</th><th>Δ Dif.</th></tr>
                                 </thead>
                                 <tbody>
-                                    {% for user in clientes %}
-                                    <tr>
-                                        <td class="fw-bold text-primary">@{{ user.username }}</td>
-                                        <td>{{ user.first_name }} {{ user.last_name }}</td>
-                                        <td>{{ user.email }}</td>
-                                        <td>
-                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalEditarUser{{ user.id }}"><i class="bi bi-pencil"></i></button>
-                                            <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalEliminarUser{{ user.id }}"><i class="bi bi-trash"></i></button>
-                                        </td>
-                                    </tr>
-                                    {% include 'api/modals_usuario.html' %}
-                                    {% endfor %}
+                                    <tr><td>Temperatura (°C)</td><td>{{ resumen_a.temperatura|default:"--" }}</td><td>{{ resumen_b.temperatura|default:"--" }}</td><td class="fw-bold">{{ deltas.temperatura|default:"--" }}</td></tr>
+                                    <tr><td>pH</td><td>{{ resumen_a.ph|default:"--" }}</td><td>{{ resumen_b.ph|default:"--" }}</td><td class="fw-bold">{{ deltas.ph|default:"--" }}</td></tr>
+                                    <tr><td>Nivel Agua (%)</td><td>{{ resumen_a.nivel_agua|default:"--" }}</td><td>{{ resumen_b.nivel_agua|default:"--" }}</td><td class="fw-bold">{{ deltas.nivel_agua|default:"--" }}</td></tr>
+                                    <tr><td>Estabilidad (%)</td><td>{{ resumen_a.estabilidad|default:"--" }}%</td><td>{{ resumen_b.estabilidad|default:"--" }}%</td><td class="fw-bold">{{ deltas.estabilidad|default:"--" }}</td></tr>
                                 </tbody>
                             </table>
+                        </div>
+                        <div class="col-md-7">
+                            <canvas id="chartComparador" height="140"></canvas>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: INCIDENCIAS (TRIAGE DUAL: TÉCNICA -> TÉCNICO / PRODUCCIÓN -> SUPERVISOR) -->
+        <div class="tab-pane fade" id="tab-incidencias">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-bold" style="color: #006633;">
+                    <i class="bi bi-inbox"></i> Bandeja de Triage — Derivar a Técnico o Supervisor
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Torre / Cliente</th>
+                                    <th>Reporte</th>
+                                    <th>Derivar a (Canal + Responsable)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for r in reportes_por_asignar %}
+                                <tr>
+                                    <td class="small">
+                                        <div class="fw-bold">{{ r.dispositivo.nombre_instalacion }}</div>
+                                        <span class="text-muted">{{ r.dispositivo.usuario_encargado.username }}</span>
+                                    </td>
+                                    <td class="small">{{ r.reporte_cliente|default:r.descripcion }}</td>
+                                    <td>
+                                        <form method="POST" action="{% url 'asignar_reporte_cliente' %}" class="row g-1 align-items-center">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="informe_id" value="{{ r.id }}">
+                                            <div class="col-md-3">
+                                                <select name="tipo_incidencia" class="form-select form-select-sm">
+                                                    <option value="TECNICA">Técnica</option>
+                                                    <option value="PRODUCCION">Producción</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <select name="tecnico_id" class="form-select form-select-sm">
+                                                    <option value="">-- Técnico --</option>
+                                                    {% for t in tecnicos %}<option value="{{ t.id }}">{{ t.get_full_name|default:t.username }}</option>{% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="col-md-3">
+                                                <select name="supervisor_id" class="form-select form-select-sm">
+                                                    <option value="">-- Supervisor --</option>
+                                                    {% for s in supervisores %}<option value="{{ s.id }}">{{ s.get_full_name|default:s.username }}</option>{% endfor %}
+                                                </select>
+                                            </div>
+                                            <div class="col-md-3 d-flex gap-1">
+                                                <input type="text" name="descripcion" class="form-control form-control-sm" placeholder="Nota...">
+                                                <button type="submit" class="btn btn-sm btn-ap">Asignar</button>
+                                            </div>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr><td colspan="3" class="text-center text-muted py-4">No hay incidencias pendientes de asignación.</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 5: USUARIOS Y PARAMETRIZACIÓN DEL SISTEMA -->
+        <div class="tab-pane fade" id="tab-gestion">
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                            <span class="fw-bold" style="color: #006633;"><i class="bi bi-people"></i> Personal AquaPlants</span>
+                            <button class="btn btn-sm btn-ap" data-bs-toggle="modal" data-bs-target="#modalCrearEmpleado">+ Nuevo Empleado</button>
+                        </div>
+                        <div class="card-body p-0">
+                            <ul class="list-group list-group-flush small">
+                                {% for s in supervisores %}
+                                <li class="list-group-item d-flex justify-content-between">
+                                    <span><strong>{{ s.get_full_name|default:s.username }}</strong> (@{{ s.username }})</span>
+                                    <span class="badge bg-info text-dark">Supervisor</span>
+                                </li>
+                                {% endfor %}
+                                {% for t in tecnicos %}
+                                <li class="list-group-item d-flex justify-content-between">
+                                    <span><strong>{{ t.get_full_name|default:t.username }}</strong> (@{{ t.username }})</span>
+                                    <span class="badge bg-warning text-dark">Técnico</span>
+                                </li>
+                                {% endfor %}
+                            </ul>
                         </div>
                     </div>
                 </div>
 
-                <div class="tab-pane fade" id="equipo" role="tabpanel">
-                    <div class="card shadow-sm border-0 mb-5">
-                        <div class="card-body table-responsive">
-                            <table class="table table-hover align-middle">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th>Usuario</th>
-                                        <th>Nombre</th>
-                                        <th>Rol en el Sistema</th>
-                                        <th>Acciones</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for user in administradores %}
-                                    <tr>
-                                        <td class="fw-bold text-dark">@{{ user.username }}</td>
-                                        <td>{{ user.first_name }} {{ user.last_name }}</td>
-                                        <td><span class="badge bg-danger">Administrador</span></td>
-                                        <td>
-                                            {% if user.id != request.user.id %}
-                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalEditarUser{{ user.id }}"><i class="bi bi-pencil"></i></button>
-                                            <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalEliminarUser{{ user.id }}"><i class="bi bi-trash"></i></button>
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                    {% include 'api/modals_usuario.html' %}
-                                    {% endfor %}
-
-                                    {% for user in supervisores %}
-                                    <tr>
-                                        <td class="fw-bold text-dark">@{{ user.username }}</td>
-                                        <td>{{ user.first_name }} {{ user.last_name }}</td>
-                                        <td><span class="badge bg-warning text-dark">Supervisor</span></td>
-                                        <td>
-                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalEditarUser{{ user.id }}"><i class="bi bi-pencil"></i></button>
-                                            <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalEliminarUser{{ user.id }}"><i class="bi bi-trash"></i></button>
-                                        </td>
-                                    </tr>
-                                    {% include 'api/modals_usuario.html' %}
-                                    {% endfor %}
-                                </tbody>
-                            </table>
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-white fw-bold" style="color: #006633;">
+                            <i class="bi bi-sliders"></i> Parametrización de Funciones, Mensajes y Alertas
                         </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- MODAL: NUEVO EMPLEADO -->
-            <div class="modal fade" id="modalNuevoEmpleado" tabindex="-1">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header bg-secondary text-white">
-                            <h5 class="modal-title fw-bold">Registrar Nuevo Empleado</h5>
-                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                        </div>
-                        <form action="{% url 'crear_empleado_web' %}" method="POST">
-                            {% csrf_token %}
-                            <div class="modal-body">
-                                <div class="mb-3"><label class="form-label">Usuario</label><input type="text" name="username" class="form-control" required></div>
-                                <div class="row">
-                                    <div class="col-md-6 mb-3"><label class="form-label">Nombre</label><input type="text" name="nombre" class="form-control" required></div>
-                                    <div class="col-md-6 mb-3"><label class="form-label">Apellido</label><input type="text" name="apellido" class="form-control" required></div>
-                                </div>
-                                <div class="mb-3"><label class="form-label">Correo</label><input type="email" name="email" class="form-control" required></div>
-                                <div class="mb-3"><label class="form-label">Contraseña</label><input type="password" name="password" class="form-control" required></div>
-                                <div class="mb-3">
-                                    <label class="form-label fw-bold">Rol a asignar:</label>
-                                    <select name="rol" class="form-select">
-                                        <option value="SUPERVISOR">Técnico / Supervisor (Amarillo)</option>
-                                        <option value="ADMIN">Administrador de Sistema (Verde)</option>
+                        <div class="card-body">
+                            <form method="POST" action="{% url 'guardar_parametro_sistema_web' %}" class="row g-2 mb-3">
+                                {% csrf_token %}
+                                <div class="col-md-4"><input type="text" name="clave" class="form-control form-control-sm" placeholder="CLAVE (ej: ALERTAS_ACTIVAS)" required></div>
+                                <div class="col-md-3">
+                                    <select name="categoria" class="form-select form-select-sm">
+                                        <option value="FUNCION">Función</option>
+                                        <option value="MENSAJE">Mensaje</option>
+                                        <option value="ALERTA">Alerta</option>
                                     </select>
                                 </div>
+                                <div class="col-md-3"><input type="text" name="valor" class="form-control form-control-sm" placeholder="Valor" required></div>
+                                <div class="col-md-2 d-flex align-items-center gap-1">
+                                    <input type="checkbox" name="activo" class="form-check-input" checked title="Activo">
+                                    <button type="submit" class="btn btn-sm btn-ap w-100">OK</button>
+                                </div>
+                            </form>
+                            <div class="table-responsive">
+                                <table class="table table-sm small mb-0">
+                                    <thead class="table-light"><tr><th>Clave</th><th>Cat.</th><th>Valor</th><th>Estado</th></tr></thead>
+                                    <tbody>
+                                        {% for p in parametros_sistema %}
+                                        <tr>
+                                            <td><code>{{ p.clave }}</code></td>
+                                            <td>{{ p.categoria }}</td>
+                                            <td>{{ p.valor|truncatechars:35 }}</td>
+                                            <td>{% if p.activo %}<span class="badge bg-success">On</span>{% else %}<span class="badge bg-secondary">Off</span>{% endif %}</td>
+                                        </tr>
+                                        {% empty %}
+                                        <tr><td colspan="4" class="text-muted text-center">Sin parámetros personalizados aún.</td></tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
                             </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
-                                <button type="submit" class="btn btn-secondary">Crear Empleado</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-
-            <!-- MODAL: NUEVO CLIENTE Y DISPOSITIVO -->
-            <div class="modal fade" id="modalNuevoCliente" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-lg">
-                    <div class="modal-content">
-                        <div class="modal-header bg-primary text-white">
-                            <h5 class="modal-title fw-bold">Registrar Cliente y Dispositivo</h5>
-                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                         </div>
-                        <form action="{% url 'crear_cliente_web' %}" method="POST">
-                            {% csrf_token %}
-                            <div class="modal-body">
-                                <h6 class="text-primary fw-bold border-bottom pb-2">1. Datos del Cliente</h6>
-                                <div class="row">
-                                    <div class="col-md-4 mb-3"><label class="form-label">Usuario</label><input type="text" name="username" class="form-control" required></div>
-                                    <div class="col-md-4 mb-3"><label class="form-label">Nombre</label><input type="text" name="nombre" class="form-control" required></div>
-                                    <div class="col-md-4 mb-3"><label class="form-label">Apellido</label><input type="text" name="apellido" class="form-control" required></div>
-                                    <div class="col-md-4 mb-3"><label class="form-label">Contraseña</label><input type="password" name="password" class="form-control" required></div>
-                                    <div class="col-md-4 mb-3"><label class="form-label">Correo</label><input type="email" name="email" class="form-control" required></div>
-                                    <div class="col-md-4 mb-3"><label class="form-label">Teléfono</label><input type="text" name="telefono" class="form-control"></div>
-                                </div>
-                                <h6 class="text-success fw-bold border-bottom pb-2 mt-2">2. Asignar Dispositivo ESP32</h6>
-                                <div class="row">
-                                    <div class="col-md-6 mb-3"><label class="form-label">MAC Address (Ej: 00:1B:44:11:3A:B7)</label><input type="text" name="mac_address" class="form-control" required></div>
-                                    <div class="col-md-6 mb-3"><label class="form-label">Nombre de Instalación</label><input type="text" name="nombre_instalacion" class="form-control" placeholder="Ej: Invernadero Norte" required></div>
-                                </div>
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                <button type="submit" class="btn btn-primary">Registrar Todo</button>
-                            </div>
-                        </form>
                     </div>
                 </div>
             </div>
-
-            <!-- MODAL: CONFIGURACIÓN DE SEGURIDAD (WEB Y APP) -->
-            <div class="modal fade" id="modalSeguridad" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog">
-                    <div class="modal-content">
-                        <div class="modal-header text-white" style="background-color: #004D40;">
-                            <h5 class="modal-title fw-bold">
-                                <i class="bi bi-shield-lock me-1"></i> Política de Bloqueo de Cuentas
-                            </h5>
-                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                        </div>
-                        <form action="{% url 'actualizar_seguridad_web' %}" method="POST">
-                            {% csrf_token %}
-                            <div class="modal-body">
-                                <p class="text-muted small">
-                                    Esta configuración se aplica de forma inmediata tanto al <strong>Panel Web</strong> como a la <strong>App Móvil (JWT)</strong>.
-                                </p>
-                                <div class="mb-3">
-                                    <label class="form-label fw-bold">Máximo de intentos fallidos permitidos</label>
-                                    <input type="number" name="max_intentos_fallidos" class="form-control" min="1" max="20"
-                                           value="{{ config_seguridad.max_intentos_fallidos|default:5 }}" required>
-                                    <small class="text-muted">Ej: 3 o 5 intentos antes de bloquear temporalmente.</small>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label fw-bold">Tiempo de bloqueo (minutos)</label>
-                                    <input type="number" name="minutos_bloqueo" class="form-control" min="1" max="1440"
-                                           value="{{ config_seguridad.minutos_bloqueo|default:15 }}" required>
-                                    <small class="text-muted">Duración del bloqueo temporal tras superar los intentos.</small>
-                                </div>
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                <button type="submit" class="btn btn-success fw-bold">Guardar Política</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </main>
+        </div>
     </div>
+</div>
 
-    {{ mapa_rm_dispositivos|json_script:"mapa-rm-data" }}
-    {{ comparador_data|json_script:"comparador-data" }}
+<!-- MODAL SEGURIDAD (Bloqueo + CAPTCHA) -->
+<div class="modal fade" id="modalSeguridad" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header ap-primary-bg text-white">
+                <h5 class="modal-title"><i class="bi bi-shield-lock"></i> Política de Seguridad</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'actualizar_seguridad_web' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">Máximo de intentos fallidos</label>
+                        <input type="number" name="max_intentos_fallidos" min="1" class="form-control" value="{{ config_seguridad.max_intentos_fallidos }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">Tiempo de bloqueo (minutos)</label>
+                        <input type="number" name="minutos_bloqueo" min="1" class="form-control" value="{{ config_seguridad.minutos_bloqueo }}">
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="captcha_habilitado" id="chkCaptcha" {% if config_seguridad.captcha_habilitado %}checked{% endif %}>
+                        <label class="form-check-label small fw-bold" for="chkCaptcha">Exigir Cloudflare Turnstile (CAPTCHA) en Login Web</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-ap">Guardar Política</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script>
-        document.addEventListener("DOMContentLoaded", function() {
-            function parseJsonSafe(raw, fallback) {
-                try {
-                    const parsed = JSON.parse(raw);
-                    return parsed !== null && parsed !== undefined ? parsed : fallback;
-                } catch (e) {
-                    return fallback;
-                }
-            }
+<!-- MODAL CREAR EMPLEADO (Incluye Rol Técnico) -->
+<div class="modal fade" id="modalCrearEmpleado" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header ap-primary-bg text-white">
+                <h5 class="modal-title">Registrar Personal AquaPlants</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'crear_empleado_web' %}">
+                {% csrf_token %}
+                <div class="modal-body row g-2">
+                    <div class="col-6"><input type="text" name="username" class="form-control form-control-sm" placeholder="Usuario" required></div>
+                    <div class="col-6"><input type="password" name="password" class="form-control form-control-sm" placeholder="Contraseña" required></div>
+                    <div class="col-6"><input type="text" name="nombre" class="form-control form-control-sm" placeholder="Nombre" required></div>
+                    <div class="col-6"><input type="text" name="apellido" class="form-control form-control-sm" placeholder="Apellido" required></div>
+                    <div class="col-12"><input type="email" name="email" class="form-control form-control-sm" placeholder="Correo electrónico" required></div>
+                    <div class="col-12">
+                        <select name="rol" class="form-select form-select-sm" required>
+                            <option value="TECNICO">Técnico de Terreno</option>
+                            <option value="SUPERVISOR">Supervisor de Producción</option>
+                            <option value="ADMIN">Administrador</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="submit" class="btn btn-ap btn-sm">Crear Empleado</button></div>
+            </form>
+        </div>
+    </div>
+</div>
 
-            function readJsonScript(id, fallback) {
-                const el = document.getElementById(id);
-                return el ? parseJsonSafe(el.textContent, fallback) : fallback;
-            }
+<!-- MODAL CREAR CLIENTE + EQUIPO -->
+<div class="modal fade" id="modalCrearCliente" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header ap-primary-bg text-white">
+                <h5 class="modal-title">Nuevo Cliente y AquaBrain II</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{% url 'crear_cliente_web' %}">
+                {% csrf_token %}
+                <div class="modal-body row g-2">
+                    <div class="col-6"><input type="text" name="username" class="form-control form-control-sm" placeholder="Usuario" required></div>
+                    <div class="col-6"><input type="password" name="password" class="form-control form-control-sm" placeholder="Contraseña" required></div>
+                    <div class="col-6"><input type="text" name="nombre" class="form-control form-control-sm" placeholder="Nombre" required></div>
+                    <div class="col-6"><input type="text" name="apellido" class="form-control form-control-sm" placeholder="Apellido" required></div>
+                    <div class="col-12"><input type="email" name="email" class="form-control form-control-sm" placeholder="Correo" required></div>
+                    <div class="col-6"><input type="text" name="mac_address" class="form-control form-control-sm" placeholder="MAC (AA:BB:CC:DD:EE:FF)" required></div>
+                    <div class="col-6"><input type="text" name="nombre_instalacion" class="form-control form-control-sm" placeholder="Nombre instalación" required></div>
+                </div>
+                <div class="modal-footer"><button type="submit" class="btn btn-ap btn-sm">Registrar</button></div>
+            </form>
+        </div>
+    </div>
+</div>
 
-            // Toggle sidebar
-            const btnToggle = document.getElementById('btnToggleSidebar');
-            const sidebar = document.getElementById('sidebarAdmin');
-            if (btnToggle && sidebar) {
-                btnToggle.addEventListener('click', function() {
-                    sidebar.classList.toggle('collapsed');
-                });
-            }
+{{ mapa_rm_dispositivos|json_script:"mapa-rm-data" }}
+{{ comparador_data|json_script:"comparador-data" }}
+{% endblock %}
 
-            // =================================================================
-            // 1. GRÁFICOS GENERALES (BLINDADOS)
-            // =================================================================
-            const g = parseJsonSafe('{{ graficos_admin_json|default:"{}"|escapejs }}', {});
-            const cultivosLabels = Array.isArray(g.cultivos_labels) ? g.cultivos_labels : [];
-            const cultivosData = Array.isArray(g.cultivos_data) ? g.cultivos_data : [];
-            const ticketsData = Array.isArray(g.tickets_data) ? g.tickets_data : [0, 0, 0];
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    // Mapa GPS Leaflet
+    const mapa = L.map('mapaRM').setView([-33.4489, -70.6693], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(mapa);
+    const dispositivosMapa = JSON.parse(document.getElementById('mapa-rm-data').textContent || '[]');
+    const colores = { verde: '#10B981', amarillo: '#F59E0B', rojo: '#EF4444' };
+    dispositivosMapa.forEach(d => {
+        if (d.lat && d.lng) {
+            L.circleMarker([d.lat, d.lng], {
+                radius: 9, fillColor: colores[d.estado] || '#006633', color: '#fff', weight: 2, fillOpacity: 0.9
+            }).addTo(mapa).bindPopup(`<strong>${d.nombre}</strong><br>Agua: ${d.ultimo_agua ?? '--'}% | Alertas: ${d.alertas_agua}`);
+        }
+    });
 
-            const elCultivos = document.getElementById('chartCultivosAdmin');
-            if (elCultivos && typeof Chart !== 'undefined') {
-                new Chart(elCultivos, {
-                    type: 'doughnut',
-                    data: {
-                        labels: cultivosLabels.length ? cultivosLabels : ['Sin cultivos'],
-                        datasets: [{
-                            data: cultivosData.length ? cultivosData : [1],
-                            backgroundColor: ['#00BFA5', '#1976D2', '#FF9800', '#9C27B0', '#4CAF50']
-                        }]
-                    },
-                    options: { responsive: true, maintainAspectRatio: false }
-                });
-            }
-
-            const elTickets = document.getElementById('chartTicketsAdmin');
-            if (elTickets && typeof Chart !== 'undefined') {
-                new Chart(elTickets, {
-                    type: 'bar',
-                    data: {
-                        labels: ['Por Asignar', 'Pendientes', 'Resueltos'],
-                        datasets: [{
-                            label: 'Tickets',
-                            data: ticketsData,
-                            backgroundColor: ['#DC3545', '#FFC107', '#198754']
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-                    }
-                });
-            }
-
-            // =================================================================
-            // 2. MAPA DE LA REGIÓN METROPOLITANA POR COMUNAS (RED DE AGUA)
-            // =================================================================
-            const elMapa = document.getElementById('mapaRmAgua');
-            if (elMapa && typeof L !== 'undefined') {
-                const dispositivosRM = readJsonScript('mapa-rm-data', []);
-                const COLORES = { verde: '#10B981', amarillo: '#F59E0B', rojo: '#EF4444', sin_datos: '#94A3B8' };
-                const ETIQUETAS = {
-                    verde: 'Bien',
-                    amarillo: 'Alerta',
-                    rojo: 'Problemas de la red de agua',
-                    sin_datos: 'Sin torres monitoreadas'
-                };
-                const PRIORIDAD = { sin_datos: 0, verde: 1, amarillo: 2, rojo: 3 };
-
-                const GEOJSON_RM_FALLBACK = {
-                    type: 'FeatureCollection',
-                    features: [
-                        { type: 'Feature', properties: { Comuna: 'Cerrillos' }, geometry: { type: 'Polygon', coordinates: [[[-70.745, -33.475], [-70.685, -33.475], [-70.685, -33.525], [-70.745, -33.525], [-70.745, -33.475]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Maipú' }, geometry: { type: 'Polygon', coordinates: [[[-70.820, -33.470], [-70.745, -33.470], [-70.745, -33.560], [-70.820, -33.560], [-70.820, -33.470]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Estación Central' }, geometry: { type: 'Polygon', coordinates: [[[-70.720, -33.445], [-70.675, -33.445], [-70.675, -33.475], [-70.720, -33.475], [-70.720, -33.445]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Pudahuel' }, geometry: { type: 'Polygon', coordinates: [[[-70.830, -33.390], [-70.720, -33.390], [-70.720, -33.470], [-70.830, -33.470], [-70.830, -33.390]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Santiago' }, geometry: { type: 'Polygon', coordinates: [[[-70.675, -33.425], [-70.625, -33.425], [-70.625, -33.475], [-70.675, -33.475], [-70.675, -33.425]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Providencia' }, geometry: { type: 'Polygon', coordinates: [[[-70.625, -33.410], [-70.580, -33.410], [-70.580, -33.448], [-70.625, -33.448], [-70.625, -33.410]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Las Condes' }, geometry: { type: 'Polygon', coordinates: [[[-70.580, -33.380], [-70.490, -33.380], [-70.490, -33.448], [-70.580, -33.448], [-70.580, -33.380]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Ñuñoa' }, geometry: { type: 'Polygon', coordinates: [[[-70.625, -33.448], [-70.575, -33.448], [-70.575, -33.480], [-70.625, -33.480], [-70.625, -33.448]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Macul' }, geometry: { type: 'Polygon', coordinates: [[[-70.625, -33.480], [-70.575, -33.480], [-70.575, -33.515], [-70.625, -33.515], [-70.625, -33.480]]] } },
-                        { type: 'Feature', properties: { Comuna: 'La Florida' }, geometry: { type: 'Polygon', coordinates: [[[-70.615, -33.515], [-70.520, -33.515], [-70.520, -33.575], [-70.615, -33.575], [-70.615, -33.515]]] } },
-                        { type: 'Feature', properties: { Comuna: 'Puente Alto' }, geometry: { type: 'Polygon', coordinates: [[[-70.620, -33.575], [-70.510, -33.575], [-70.510, -33.650], [-70.620, -33.650], [-70.620, -33.575]]] } },
-                        { type: 'Feature', properties: { Comuna: 'San Bernardo' }, geometry: { type: 'Polygon', coordinates: [[[-70.755, -33.560], [-70.650, -33.560], [-70.650, -33.655], [-70.755, -33.655], [-70.755, -33.560]]] } }
-                    ]
-                };
-
-                const map = L.map('mapaRmAgua').setView([-33.49, -70.66], 10);
-                L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
-                    maxZoom: 18,
-                    subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
-                    attribution: '&copy; Google Maps'
-                }).addTo(map);
-
-                const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-
-                function puntoEnAnillo(lng, lat, ring) {
-                    if (!Array.isArray(ring) || ring.length < 3) return false;
-                    let inside = false;
-                    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-                        const xi = ring[i][0], yi = ring[i][1];
-                        const xj = ring[j][0], yj = ring[j][1];
-                        const intersect = ((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi);
-                        if (intersect) inside = !inside;
-                    }
-                    return inside;
-                }
-
-                function puntoEnFeature(lng, lat, geom) {
-                    if (!geom || !geom.coordinates) return false;
-                    if (geom.type === 'Polygon') return puntoEnAnillo(lng, lat, geom.coordinates[0]);
-                    if (geom.type === 'MultiPolygon') return geom.coordinates.some(poly => puntoEnAnillo(lng, lat, poly[0]));
-                    return false;
-                }
-
-                function nombreDeFeature(feature) {
-                    const props = (feature && feature.properties) ? feature.properties : {};
-                    return props.Comuna || props.COMUNA || props.NOM_COM || props.NOM_COMUNA || props.comuna || props.name || 'Comuna RM';
-                }
-
-                function torresEnFeature(feature) {
-                    const nCom = norm(nombreDeFeature(feature));
-                    return dispositivosRM.filter(d => {
-                        if (!d) return false;
-                        const matchGPS = (d.lat !== null && d.lng !== null) && puntoEnFeature(Number(d.lng), Number(d.lat), feature.geometry);
-                        const matchTxt = nCom && (norm(d.nombre).includes(nCom) || norm(d.direccion).includes(nCom));
-                        return matchGPS || matchTxt;
-                    });
-                }
-
-                function pintarComunas(geojson) {
-                    const capaComunas = L.geoJSON(geojson, {
-                        style: (feature) => {
-                            let peor = 'sin_datos';
-                            torresEnFeature(feature).forEach(d => {
-                                const est = PRIORIDAD[d.estado] !== undefined ? d.estado : 'verde';
-                                if (PRIORIDAD[est] > PRIORIDAD[peor]) peor = est;
-                            });
-                            return {
-                                fillColor: COLORES[peor],
-                                weight: 1.5,
-                                opacity: 1,
-                                color: '#004D40',
-                                fillOpacity: peor === 'sin_datos' ? 0.16 : 0.55
-                            };
-                        },
-                        onEachFeature: (feature, layer) => {
-                            const nombreComuna = nombreDeFeature(feature);
-                            const torres = torresEnFeature(feature);
-                            let peor = 'sin_datos';
-                            let alertas = 0;
-                            torres.forEach(d => {
-                                alertas += Number(d.alertas_agua || 0);
-                                const est = PRIORIDAD[d.estado] !== undefined ? d.estado : 'verde';
-                                if (PRIORIDAD[est] > PRIORIDAD[peor]) peor = est;
-                            });
-                            layer.bindPopup(
-                                `<strong>Comuna: ${nombreComuna}</strong><br>` +
-                                `Estado red de agua: <b>${ETIQUETAS[peor]}</b><br>` +
-                                (torres.length ? `Torres: ${torres.length} | Alertas activas: ${alertas}` : 'Sin dispositivos asignados')
-                            );
-                        }
-                    }).addTo(map);
-                    capaComunas.bringToBack();
-                }
-
-                dispositivosRM.forEach(d => {
-                    if (d && d.lat !== null && d.lng !== null && !Number.isNaN(Number(d.lat)) && !Number.isNaN(Number(d.lng))) {
-                        const est = COLORES[d.estado] ? d.estado : 'verde';
-                        L.circleMarker([Number(d.lat), Number(d.lng)], {
-                            radius: 8,
-                            fillColor: COLORES[est],
-                            color: '#004D40',
-                            weight: 2,
-                            fillOpacity: 0.92
-                        }).bindPopup(
-                            `<strong>${d.nombre || 'Dispositivo'}</strong><br>` +
-                            `Estado: <b>${ETIQUETAS[est]}</b><br>` +
-                            `Alertas agua activas: ${d.alertas_agua ?? 0}<br>` +
-                            `Último nivel agua: ${d.ultimo_agua !== null && d.ultimo_agua !== undefined ? d.ultimo_agua + '%' : 'S/D'}`
-                        ).addTo(map);
-                    }
-                });
-
-                fetch("{% static 'geo/rm_comunas.geojson' %}")
-                    .then(r => { if (!r.ok) throw new Error('Sin GeoJSON'); return r.json(); })
-                    .then(geojson => {
-                        if (!geojson || !Array.isArray(geojson.features) || !geojson.features.length) {
-                            throw new Error('GeoJSON vacío');
-                        }
-                        pintarComunas(geojson);
-                    })
-                    .catch(() => pintarComunas(GEOJSON_RM_FALLBACK));
-            }
-            // =================================================================
-            // 3. GRÁFICO COMPARADOR HISTÓRICO (FECHA A vs. FECHA B)
-            // =================================================================
-            const comp = readJsonScript('comparador-data', {});
-            const canvasComp = document.getElementById('chartComparadorHistorico');
-            if (canvasComp && typeof Chart !== 'undefined') {
-                new Chart(canvasComp, {
-                    type: 'line',
-                    data: {
-                        labels: Array.isArray(comp.labels_horas) ? comp.labels_horas : [],
-                        datasets: [
-                            {
-                                label: `Fecha 1 (${comp.fecha_a || 'Ref'})`,
-                                data: Array.isArray(comp.serie_a) ? comp.serie_a : [],
-                                borderColor: '#0D6EFD',
-                                backgroundColor: 'rgba(13, 110, 253, 0.12)',
-                                spanGaps: true,
-                                tension: 0.3,
-                                fill: false
-                            },
-                            {
-                                label: `Fecha 2 (${comp.fecha_b || 'Comp'})`,
-                                data: Array.isArray(comp.serie_b) ? comp.serie_b : [],
-                                borderColor: '#00BFA5',
-                                backgroundColor: 'rgba(0, 191, 165, 0.12)',
-                                spanGaps: true,
-                                tension: 0.3,
-                                fill: false
-                            }
-                        ]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        interaction: { mode: 'index', intersect: false },
-                        scales: {
-                            x: { title: { display: true, text: 'Hora del día (00:00 - 23:00)' } },
-                            y: { beginAtZero: false }
-                        }
-                    }
-                });
-            }
+    // Gráfico Comparador
+    const compData = JSON.parse(document.getElementById('comparador-data').textContent || '{}');
+    const ctxComp = document.getElementById('chartComparador');
+    if (ctxComp && compData.labels_horas) {
+        new Chart(ctxComp, {
+            type: 'line',
+            data: {
+                labels: compData.labels_horas,
+                datasets: [
+                    { label: compData.fecha_a, data: compData.serie_a, borderColor: '#006633', tension: 0.3, spanGaps: true },
+                    { label: compData.fecha_b, data: compData.serie_b, borderColor: '#6B8E23', tension: 0.3, spanGaps: true }
+                ]
+            },
+            options: { responsive: true }
         });
-    </script>
-</body>
-</html>
+    }
+</script>
+{% endblock %}
