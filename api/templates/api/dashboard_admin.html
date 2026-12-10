@@ -609,20 +609,40 @@
         subdomains: 'abcd',
         maxZoom: 20
     }).addTo(mapa);
+    // Normaliza texto (sin tildes ni mayúsculas) para cruzar dirección con Comuna
+    const normalizar = txt => (txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+    // Capa GeoJSON de comunas RM (colorea según estado de los equipos en cada comuna)
     fetch("{% static 'geo/rm_comunas.geojson' %}")
-        .then(resp => resp.json())
+        .then(resp => {
+            if (!resp.ok) throw new Error('No se encontró el archivo GeoJSON');
+            return resp.json();
+        })
         .then(geojsonData => {
             L.geoJSON(geojsonData, {
-                style: function () {
+                style: function (feature) {
+                    const comunaNorm = normalizar(feature.properties.Comuna);
+                    const equiposComuna = dispositivosMapa.filter(d => normalizar(d.direccion).includes(comunaNorm));
+
+                    let fillColor = '#00753A';
+                    let fillOpacity = 0.06;
+                    if (equiposComuna.some(e => e.estado === 'rojo')) {
+                        fillColor = '#EF4444'; fillOpacity = 0.30;
+                    } else if (equiposComuna.some(e => e.estado === 'amarillo')) {
+                        fillColor = '#F59E0B'; fillOpacity = 0.25;
+                    } else if (equiposComuna.length > 0) {
+                        fillColor = '#10B981'; fillOpacity = 0.22;
+                    }
+
                     return {
                         color: '#006633',
                         weight: 1.2,
-                        fillColor: '#00753A',
-                        fillOpacity: 0.08
+                        fillColor: fillColor,
+                        fillOpacity: fillOpacity
                     };
                 },
                 onEachFeature: function (feature, layer) {
-                    const nombre = feature.properties.Comuna || feature.properties.NOM_COM || feature.properties.name || 'Comuna';
+                    const nombre = feature.properties.Comuna || 'Comuna';
                     layer.bindTooltip(nombre, { sticky: true });
                 }
             }).addTo(mapa);
