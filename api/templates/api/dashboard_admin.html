@@ -603,51 +603,143 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
     // Mapa GPS Leaflet
-    const mapa = L.map('mapaRM').setView([-33.4489, -70.6693], 11);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key={{ carto_api_key }}', {
-        attribution: '© OpenStreetMap © CARTO',
-        subdomains: 'abcd',
-        maxZoom: 20
-    }).addTo(mapa);
-    // Normaliza texto (sin tildes ni mayúsculas) para cruzar dirección con Comuna
-    const normalizar = txt => (txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const elMapa = document.getElementById('mapaRmAgua');
+            if (elMapa && typeof L !== 'undefined') {
+                const dispositivosRM = readJsonScript('mapa-rm-data', []);
+                const COLORES = { verde: '#10B981', amarillo: '#F59E0B', rojo: '#EF4444', sin_datos: '#94A3B8' };
+                const ETIQUETAS = {
+                    verde: 'Bien',
+                    amarillo: 'Alerta',
+                    rojo: 'Problemas de la red de agua',
+                    sin_datos: 'Sin torres monitoreadas'
+                };
+                const PRIORIDAD = { sin_datos: 0, verde: 1, amarillo: 2, rojo: 3 };
 
-    // Capa GeoJSON de comunas RM (colorea según estado de los equipos en cada comuna)
-    fetch("{% static 'geo/rm_comunas.geojson' %}")
-        .then(resp => {
-            if (!resp.ok) throw new Error('No se encontró el archivo GeoJSON');
-            return resp.json();
-        })
-        .then(geojsonData => {
-            L.geoJSON(geojsonData, {
-                style: function (feature) {
-                    const comunaNorm = normalizar(feature.properties.Comuna);
-                    const equiposComuna = dispositivosMapa.filter(d => normalizar(d.direccion).includes(comunaNorm));
+                const GEOJSON_RM_FALLBACK = {
+                    type: 'FeatureCollection',
+                    features: [
+                        { type: 'Feature', properties: { Comuna: 'Cerrillos' }, geometry: { type: 'Polygon', coordinates: [[[-70.745, -33.475], [-70.685, -33.475], [-70.685, -33.525], [-70.745, -33.525], [-70.745, -33.475]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Maipú' }, geometry: { type: 'Polygon', coordinates: [[[-70.820, -33.470], [-70.745, -33.470], [-70.745, -33.560], [-70.820, -33.560], [-70.820, -33.470]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Estación Central' }, geometry: { type: 'Polygon', coordinates: [[[-70.720, -33.445], [-70.675, -33.445], [-70.675, -33.475], [-70.720, -33.475], [-70.720, -33.445]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Pudahuel' }, geometry: { type: 'Polygon', coordinates: [[[-70.830, -33.390], [-70.720, -33.390], [-70.720, -33.470], [-70.830, -33.470], [-70.830, -33.390]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Santiago' }, geometry: { type: 'Polygon', coordinates: [[[-70.675, -33.425], [-70.625, -33.425], [-70.625, -33.475], [-70.675, -33.475], [-70.675, -33.425]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Providencia' }, geometry: { type: 'Polygon', coordinates: [[[-70.625, -33.410], [-70.580, -33.410], [-70.580, -33.448], [-70.625, -33.448], [-70.625, -33.410]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Las Condes' }, geometry: { type: 'Polygon', coordinates: [[[-70.580, -33.380], [-70.490, -33.380], [-70.490, -33.448], [-70.580, -33.448], [-70.580, -33.380]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Ñuñoa' }, geometry: { type: 'Polygon', coordinates: [[[-70.625, -33.448], [-70.575, -33.448], [-70.575, -33.480], [-70.625, -33.480], [-70.625, -33.448]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Macul' }, geometry: { type: 'Polygon', coordinates: [[[-70.625, -33.480], [-70.575, -33.480], [-70.575, -33.515], [-70.625, -33.515], [-70.625, -33.480]]] } },
+                        { type: 'Feature', properties: { Comuna: 'La Florida' }, geometry: { type: 'Polygon', coordinates: [[[-70.615, -33.515], [-70.520, -33.515], [-70.520, -33.575], [-70.615, -33.575], [-70.615, -33.515]]] } },
+                        { type: 'Feature', properties: { Comuna: 'Puente Alto' }, geometry: { type: 'Polygon', coordinates: [[[-70.620, -33.575], [-70.510, -33.575], [-70.510, -33.650], [-70.620, -33.650], [-70.620, -33.575]]] } },
+                        { type: 'Feature', properties: { Comuna: 'San Bernardo' }, geometry: { type: 'Polygon', coordinates: [[[-70.755, -33.560], [-70.650, -33.560], [-70.650, -33.655], [-70.755, -33.655], [-70.755, -33.560]]] } }
+                    ]
+                };
 
-                    let fillColor = '#00753A';
-                    let fillOpacity = 0.06;
-                    if (equiposComuna.some(e => e.estado === 'rojo')) {
-                        fillColor = '#EF4444'; fillOpacity = 0.30;
-                    } else if (equiposComuna.some(e => e.estado === 'amarillo')) {
-                        fillColor = '#F59E0B'; fillOpacity = 0.25;
-                    } else if (equiposComuna.length > 0) {
-                        fillColor = '#10B981'; fillOpacity = 0.22;
+                const map = L.map('mapaRmAgua').setView([-33.49, -70.66], 10);
+                L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+                    maxZoom: 18,
+                    subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+                    attribution: '&copy; Google Maps'
+                }).addTo(map);
+
+                const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+                function puntoEnAnillo(lng, lat, ring) {
+                    if (!Array.isArray(ring) || ring.length < 3) return false;
+                    let inside = false;
+                    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                        const xi = ring[i][0], yi = ring[i][1];
+                        const xj = ring[j][0], yj = ring[j][1];
+                        const intersect = ((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+                        if (intersect) inside = !inside;
                     }
-
-                    return {
-                        color: '#006633',
-                        weight: 1.2,
-                        fillColor: fillColor,
-                        fillOpacity: fillOpacity
-                    };
-                },
-                onEachFeature: function (feature, layer) {
-                    const nombre = feature.properties.Comuna || 'Comuna';
-                    layer.bindTooltip(nombre, { sticky: true });
+                    return inside;
                 }
-            }).addTo(mapa);
-        })
-        .catch(err => console.error('Error cargando GeoJSON:', err));
+
+                function puntoEnFeature(lng, lat, geom) {
+                    if (!geom || !geom.coordinates) return false;
+                    if (geom.type === 'Polygon') return puntoEnAnillo(lng, lat, geom.coordinates[0]);
+                    if (geom.type === 'MultiPolygon') return geom.coordinates.some(poly => puntoEnAnillo(lng, lat, poly[0]));
+                    return false;
+                }
+
+                function nombreDeFeature(feature) {
+                    const props = (feature && feature.properties) ? feature.properties : {};
+                    return props.Comuna || props.COMUNA || props.NOM_COM || props.NOM_COMUNA || props.comuna || props.name || 'Comuna RM';
+                }
+
+                function torresEnFeature(feature) {
+                    const nCom = norm(nombreDeFeature(feature));
+                    return dispositivosRM.filter(d => {
+                        if (!d) return false;
+                        const matchGPS = (d.lat !== null && d.lng !== null) && puntoEnFeature(Number(d.lng), Number(d.lat), feature.geometry);
+                        const matchTxt = nCom && (norm(d.nombre).includes(nCom) || norm(d.direccion).includes(nCom));
+                        return matchGPS || matchTxt;
+                    });
+                }
+
+                function pintarComunas(geojson) {
+                    const capaComunas = L.geoJSON(geojson, {
+                        style: (feature) => {
+                            let peor = 'sin_datos';
+                            torresEnFeature(feature).forEach(d => {
+                                const est = PRIORIDAD[d.estado] !== undefined ? d.estado : 'verde';
+                                if (PRIORIDAD[est] > PRIORIDAD[peor]) peor = est;
+                            });
+                            return {
+                                fillColor: COLORES[peor],
+                                weight: 1.5,
+                                opacity: 1,
+                                color: '#004D40',
+                                fillOpacity: peor === 'sin_datos' ? 0.16 : 0.55
+                            };
+                        },
+                        onEachFeature: (feature, layer) => {
+                            const nombreComuna = nombreDeFeature(feature);
+                            const torres = torresEnFeature(feature);
+                            let peor = 'sin_datos';
+                            let alertas = 0;
+                            torres.forEach(d => {
+                                alertas += Number(d.alertas_agua || 0);
+                                const est = PRIORIDAD[d.estado] !== undefined ? d.estado : 'verde';
+                                if (PRIORIDAD[est] > PRIORIDAD[peor]) peor = est;
+                            });
+                            layer.bindPopup(
+                                `<strong>Comuna: ${nombreComuna}</strong><br>` +
+                                `Estado red de agua: <b>${ETIQUETAS[peor]}</b><br>` +
+                                (torres.length ? `Torres: ${torres.length} | Alertas activas: ${alertas}` : 'Sin dispositivos asignados')
+                            );
+                        }
+                    }).addTo(map);
+                    capaComunas.bringToBack();
+                }
+
+                dispositivosRM.forEach(d => {
+                    if (d && d.lat !== null && d.lng !== null && !Number.isNaN(Number(d.lat)) && !Number.isNaN(Number(d.lng))) {
+                        const est = COLORES[d.estado] ? d.estado : 'verde';
+                        L.circleMarker([Number(d.lat), Number(d.lng)], {
+                            radius: 8,
+                            fillColor: COLORES[est],
+                            color: '#004D40',
+                            weight: 2,
+                            fillOpacity: 0.92
+                        }).bindPopup(
+                            `<strong>${d.nombre || 'Dispositivo'}</strong><br>` +
+                            `Estado: <b>${ETIQUETAS[est]}</b><br>` +
+                            `Alertas agua activas: ${d.alertas_agua ?? 0}<br>` +
+                            `Último nivel agua: ${d.ultimo_agua !== null && d.ultimo_agua !== undefined ? d.ultimo_agua + '%' : 'S/D'}`
+                        ).addTo(map);
+                    }
+                });
+
+                fetch("{% static 'geo/rm_comunas.geojson' %}")
+                    .then(r => { if (!r.ok) throw new Error('Sin GeoJSON'); return r.json(); })
+                    .then(geojson => {
+                        if (!geojson || !Array.isArray(geojson.features) || !geojson.features.length) {
+                            throw new Error('GeoJSON vacío');
+                        }
+                        pintarComunas(geojson);
+                    })
+                    .catch(() => pintarComunas(GEOJSON_RM_FALLBACK));
+            }
     const dispositivosMapa = JSON.parse(document.getElementById('mapa-rm-data').textContent || '[]');
     const colores = { verde: '#10B981', amarillo: '#F59E0B', rojo: '#EF4444' };
     dispositivosMapa.forEach(d => {

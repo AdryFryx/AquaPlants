@@ -44,7 +44,7 @@ def _verificar_turnstile(request):
     try:
         req = urllib.request.Request(
             'https://challenges.cloudflare.com/turnstile/v0/siteverify',
-            data=payload,
+            data=payload, 
             method='POST',
         )
         with urllib.request.urlopen(req, timeout=5) as resp:
