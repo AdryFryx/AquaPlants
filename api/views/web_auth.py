@@ -47,7 +47,7 @@ def _verificar_turnstile(request):
             data=payload, 
             method='POST',
         )
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=5) as resp: # nosec B310
             data = json.loads(resp.read().decode('utf-8'))
             return bool(data.get('success', False))
     except Exception:
