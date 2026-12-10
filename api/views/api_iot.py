@@ -87,15 +87,24 @@ def recibir_datos_esp32(request):
     with transaction.atomic():
         dispositivo.ultima_comunicacion = timezone.now()
         dispositivo.estado_conexion = True
-        dispositivo.save(update_fields=['ultima_comunicacion', 'estado_conexion'])
+        campos_disp = ['ultima_comunicacion', 'estado_conexion']
+        if datos.get('latitud') is not None and datos.get('longitud') is not None:
+            dispositivo.latitud = datos['latitud']
+            dispositivo.longitud = datos['longitud']
+            campos_disp.extend(['latitud', 'longitud'])
+        dispositivo.save(update_fields=campos_disp)
 
         medicion = Medicion.objects.create(
             dispositivo=dispositivo,
             temperatura=datos['temperatura'],
-            ph=datos['ph'],
+            humedad_ambiente=datos.get('humedad_ambiente'),
             nivel_agua=datos['nivel_agua'],
-            nutriente_a=datos['nutriente_a'],
-            nutriente_b=datos['nutriente_b'],
+            latitud=datos.get('latitud'),
+            longitud=datos.get('longitud'),
+            ph=datos.get('ph'),
+            nutriente_a=datos.get('nutriente_a'),
+            nutriente_b=datos.get('nutriente_b'),
+            lecturas_extra=datos.get('lecturas_extra') or {},
             idempotency_key=idempotency_key,
         )
         alertas = procesar_medicion_y_alertas(medicion)

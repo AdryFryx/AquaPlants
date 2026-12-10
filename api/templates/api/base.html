@@ -1,0 +1,110 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AquaPlants — AquaBrain II{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        :root {
+            --ap-verde-oscuro: #006633;
+            --ap-verde-top: #00753A;
+            --ap-verde-hover: #004D26;
+            --ap-acento: #6B8E23;
+            --ap-fondo: #F4F7F5;
+        }
+        body {
+            background-color: var(--ap-fondo);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .ap-topbar { background-color: var(--ap-verde-top); }
+        .ap-primary-bg { background-color: var(--ap-verde-oscuro); }
+        .btn-ap {
+            background-color: var(--ap-verde-oscuro);
+            border-color: var(--ap-verde-oscuro);
+            color: #fff;
+        }
+        .btn-ap:hover, .btn-ap:focus {
+            background-color: var(--ap-verde-hover);
+            border-color: var(--ap-verde-hover);
+            color: #fff;
+        }
+        .ap-footer {
+            background-color: #ffffff;
+            border-top: 1px solid #dce5df;
+            font-size: 0.82rem;
+            color: #5c6b63;
+            margin-top: auto;
+        }
+        .ap-footer a {
+            color: var(--ap-verde-oscuro);
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .ap-footer a:hover { text-decoration: underline; }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% block body_content %}{% endblock %}
+
+    <!-- Pie de página institucional con versión y autoría -->
+    <footer class="ap-footer py-2 px-3 no-print">
+        <div class="container-fluid d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>
+                <strong style="color: var(--ap-verde-oscuro);">AquaPlants · AquaBrain II</strong>
+                | Versión <code>{{ app_version|default:"v2.0.0" }}</code>
+            </span>
+            <span>
+                Elaborado por Gabriel Villa, Ismael Taipe y Sebastián Ramírez (INACAP Santiago Centro) ·
+                <a href="#" data-bs-toggle="modal" data-bs-target="#modalAcercaDe">
+                    <i class="bi bi-info-circle"></i> Acerca de
+                </a>
+            </span>
+        </div>
+    </footer>
+
+    <!-- Modal: Acerca de -->
+    <div class="modal fade" id="modalAcercaDe" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header text-white" style="background-color: var(--ap-verde-oscuro);">
+                    <h5 class="modal-title fw-bold">
+                        <i class="bi bi-droplet-half me-1"></i> Acerca de AquaPlants — AquaBrain II
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-2">
+                        <strong>Plataforma:</strong> Monitoreo y Control AeroHidropónico IoT (Modelo B2C).
+                    </p>
+                    <p class="mb-2">
+                        <strong>Hardware compatible:</strong> AquaBrain II (Ultrasonido, Temperatura/Humedad Ambiente, GPS + hasta 6 sensores externos por puerto Jack).
+                    </p>
+                    <p class="mb-2">
+                        <strong>Versión:</strong> {{ app_version|default:"v2.0.0 — AquaBrain II" }}
+                    </p>
+                    <hr>
+                    <p class="mb-1 fw-bold" style="color: var(--ap-verde-oscuro);">Equipo Desarrollador:</p>
+                    <ul class="small text-muted mb-2">
+                        <li>Gabriel Benjamín Nicolás Villa Espinoza</li>
+                        <li>Ismael Alexander Taipe Martínez</li>
+                        <li>Sebastián Gabriel Ramírez Basáez</li>
+                    </ul>
+                    <small class="text-muted">INACAP Sede Santiago Centro · Ingeniería en Ciberseguridad / Desarrollo de Software (2026).</small>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-ap" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

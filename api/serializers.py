@@ -27,10 +27,14 @@ class MedicionSerializer(serializers.ModelSerializer):
 class TelemetriaIoTSerializer(serializers.Serializer):
     mac_address = serializers.CharField(max_length=17)
     temperatura = serializers.FloatField(min_value=-10.0, max_value=60.0)
+    humedad_ambiente = serializers.FloatField(min_value=0.0, max_value=100.0, required=False, allow_null=True)
     nivel_agua = serializers.FloatField(min_value=0.0, max_value=100.0)
-    ph = serializers.FloatField(min_value=0.0, max_value=14.0)
-    nutriente_a = serializers.FloatField(min_value=0.0, max_value=20.0)
-    nutriente_b = serializers.FloatField(min_value=0.0, max_value=20.0)
+    latitud = serializers.FloatField(min_value=-90.0, max_value=90.0, required=False, allow_null=True)
+    longitud = serializers.FloatField(min_value=-180.0, max_value=180.0, required=False, allow_null=True)
+    ph = serializers.FloatField(min_value=0.0, max_value=14.0, required=False, allow_null=True)
+    nutriente_a = serializers.FloatField(min_value=0.0, max_value=20.0, required=False, allow_null=True)
+    nutriente_b = serializers.FloatField(min_value=0.0, max_value=20.0, required=False, allow_null=True)
+    lecturas_extra = serializers.DictField(required=False, default=dict)
     idempotency_key = serializers.CharField(
         max_length=64, required=False, allow_blank=True, allow_null=True
     )

@@ -197,6 +197,13 @@ BREVO_API_KEY = os.environ.get('BREVO_API_KEY', '')
 PASSWORD_RESET_TIMEOUT = 1800
 
 # =====================================================
+# IDENTIDAD AQUABRAIN II Y CAPTCHA EN LA NUBE (TURNSTILE)
+# =====================================================
+APP_VERSION = os.environ.get('APP_VERSION', 'v2.0.0 — AquaBrain II')
+TURNSTILE_SITE_KEY = os.environ.get('TURNSTILE_SITE_KEY', '')
+TURNSTILE_SECRET_KEY = os.environ.get('TURNSTILE_SECRET_KEY', '')
+
+# =====================================================
 # BASE DE DATOS EN MEMORIA PARA TESTS / CI
 # =====================================================
 if 'test' in sys.argv:
@@ -208,3 +215,5 @@ if 'test' in sys.argv:
     }
     REST_FRAMEWORK['DEFAULT_THROTTLE_CLASSES'] = ()
     EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+    TURNSTILE_SITE_KEY = ''
+    TURNSTILE_SECRET_KEY = ''
