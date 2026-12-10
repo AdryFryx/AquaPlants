@@ -296,13 +296,18 @@ Future<List<dynamic>> getMediciones({
   }
 
   // REPORTAR FALLA (CLIENTE -> ADMIN)
-  Future<bool> reportarFalla(String motivo, String detalle) async {
+  Future<bool> reportarFalla(
+    String motivo,
+    String detalle, {
+    String tipoIncidencia = 'TECNICA',
+  }) async {
     try {
       final response = await _authorizedRequest(
         (headers) => http.post(
           Uri.parse('$baseUrl/reportar-falla/'),
           headers: headers,
           body: jsonEncode({
+            'tipo_incidencia': tipoIncidencia,
             'motivo': motivo,
             'detalle': detalle,
           }),

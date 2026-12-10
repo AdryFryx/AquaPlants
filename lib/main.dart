@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'services/api_service.dart';
 import 'screens/home.dart';
+import 'widgets/footer_aquaplants.dart';
 
 void main() {
   runApp(const AquaPlantsApp());
@@ -16,7 +17,7 @@ class AquaPlantsApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF00BFA5),
+          seedColor: const Color(0xFF006633),
           brightness: Brightness.light,
         ),
         useMaterial3: true,
@@ -112,7 +113,7 @@ class _LoginScreenState extends State<LoginScreen> {
               title: const Text(
                 'Restablecer contraseña',
                 style: TextStyle(
-                  color: Color(0xFF004D40),
+                  color: Color(0xFF006633),
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -151,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00BFA5),
+                    backgroundColor: const Color(0xFF006633),
                     foregroundColor: Colors.white,
                   ),
                   onPressed: enviando
@@ -181,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(msg),
-                                  backgroundColor: const Color(0xFF004D40),
+                                  backgroundColor: const Color(0xFF006633),
                                 ),
                               );
                             }
@@ -222,25 +223,26 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.grey[50],
+      bottomNavigationBar: const AquaPlantsFooter(),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.water_drop, size: 80, color: Color(0xFF00BFA5)),
+              const Icon(Icons.water_drop, size: 80, color: Color(0xFF006633)),
               const SizedBox(height: 16),
               const Text(
                 'AquaPlants',
                 style: TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF004D40),
+                  color: Color(0xFF006633),
                 ),
               ),
               const Text(
-                'Telemetría Hidropónica IoT',
-                style: TextStyle(fontSize: 16, color: Colors.grey),
+                'Telemetría AeroHidropónica · AquaBrain II',
+                style: TextStyle(fontSize: 15, color: Colors.grey),
               ),
               const SizedBox(height: 40),
               TextField(
@@ -272,7 +274,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 height: 50,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF00BFA5),
+                    backgroundColor: const Color(0xFF006633),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -303,7 +305,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: const Text(
                   '¿Olvidaste tu contraseña?',
                   style: TextStyle(
-                    color: Color(0xFF00695C),
+                    color: Color(0xFF00753A),
                     fontWeight: FontWeight.w600,
                   ),
                 ),

@@ -37,6 +37,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
   }
 
   void _mostrarModalReporteFalla() {
+    String tipoIncidencia = 'TECNICA';
     String motivoSeleccionado = 'Fuga de agua o bomba detenida';
     final TextEditingController detalleController = TextEditingController();
     bool enviando = false;
@@ -62,20 +63,39 @@ class _AlertasScreenState extends State<AlertasScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Reportar Falla del Dispositivo',
+                    'Reportar Incidencia AquaBrain II',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFFD32F2F),
+                      color: Color(0xFF006633),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Selecciona el problema que estás presentando:',
-                    style: TextStyle(color: Colors.grey),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: tipoIncidencia,
+                    decoration: InputDecoration(
+                      labelText: 'Canal de Incidencia',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'TECNICA',
+                        child: Text('Falla Técnica (Sensores / Bombas)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'PRODUCCION',
+                        child: Text('Producción (Cultivo / Nutrientes)'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) {
+                        setModalState(() => tipoIncidencia = val);
+                      }
+                    },
                   ),
                   const SizedBox(height: 12),
-
                   RadioGroup<String>(
                     groupValue: motivoSeleccionado,
                     onChanged: (value) {
@@ -89,40 +109,46 @@ class _AlertasScreenState extends State<AlertasScreen> {
                         RadioListTile<String>(
                           title: Text('Fuga de agua o bomba detenida'),
                           value: 'Fuga de agua o bomba detenida',
+                          dense: true,
                         ),
                         RadioListTile<String>(
                           title: Text('Sensor descalibrado o sin señal'),
                           value: 'Sensor descalibrado o sin señal',
+                          dense: true,
+                        ),
+                        RadioListTile<String>(
+                          title: Text('Problema en cultivo o nutrientes'),
+                          value: 'Problema en cultivo o nutrientes',
+                          dense: true,
                         ),
                         RadioListTile<String>(
                           title: Text('Otro'),
                           value: 'Otro',
+                          dense: true,
                         ),
                       ],
                     ),
                   ),
-
                   if (motivoSeleccionado == 'Otro') ...[
                     const SizedBox(height: 8),
                     TextField(
                       controller: detalleController,
                       maxLines: 3,
                       decoration: InputDecoration(
-                        labelText: 'Describe qué está fallando o pasando',
+                        labelText: 'Describe qué está ocurriendo',
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                     ),
                   ],
-
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     height: 48,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFD32F2F),
+                        backgroundColor: const Color(0xFF006633),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -144,6 +170,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
                               final exito = await _apiService.reportarFalla(
                                 motivoSeleccionado,
                                 detalleController.text.trim(),
+                                tipoIncidencia: tipoIncidencia,
                               );
 
                               if (modalContext.mounted) {
@@ -155,11 +182,12 @@ class _AlertasScreenState extends State<AlertasScreen> {
                                 SnackBar(
                                   content: Text(
                                     exito
-                                        ? 'Reporte enviado al administrador.'
+                                        ? 'Incidencia enviada correctamente.'
                                         : 'No se pudo enviar el reporte. Intenta nuevamente.',
                                   ),
-                                  backgroundColor:
-                                      exito ? Colors.green : Colors.red,
+                                  backgroundColor: exito
+                                      ? const Color(0xFF006633)
+                                      : Colors.red,
                                 ),
                               );
                             },
@@ -200,7 +228,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
           'Centro de Alertas',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
-        backgroundColor: const Color(0xFFD32F2F),
+        backgroundColor: const Color(0xFF006633),
         elevation: 0,
         actions: [
           IconButton(
@@ -211,10 +239,10 @@ class _AlertasScreenState extends State<AlertasScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _mostrarModalReporteFalla,
-        backgroundColor: const Color(0xFFD32F2F),
+        backgroundColor: const Color(0xFF006633),
         icon: const Icon(Icons.build_circle_outlined, color: Colors.white),
         label: const Text(
-          'Reportar Falla',
+          'Reportar Incidencia',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
       ),
@@ -268,7 +296,7 @@ class _AlertasScreenState extends State<AlertasScreen> {
                             trailing: IconButton(
                               icon: const Icon(
                                 Icons.check_circle_outline,
-                                color: Colors.green,
+                                color: Color(0xFF006633),
                                 size: 30,
                               ),
                               onPressed: () =>
