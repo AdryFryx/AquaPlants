@@ -609,6 +609,25 @@
         subdomains: 'abcd',
         maxZoom: 20
     }).addTo(mapa);
+    fetch("{% static 'geo/rm_comunas.geojson' %}")
+        .then(resp => resp.json())
+        .then(geojsonData => {
+            L.geoJSON(geojsonData, {
+                style: function () {
+                    return {
+                        color: '#006633',
+                        weight: 1.2,
+                        fillColor: '#00753A',
+                        fillOpacity: 0.08
+                    };
+                },
+                onEachFeature: function (feature, layer) {
+                    const nombre = feature.properties.Comuna || feature.properties.NOM_COM || feature.properties.name || 'Comuna';
+                    layer.bindTooltip(nombre, { sticky: true });
+                }
+            }).addTo(mapa);
+        })
+        .catch(err => console.error('Error cargando GeoJSON:', err));
     const dispositivosMapa = JSON.parse(document.getElementById('mapa-rm-data').textContent || '[]');
     const colores = { verde: '#10B981', amarillo: '#F59E0B', rojo: '#EF4444' };
     dispositivosMapa.forEach(d => {
