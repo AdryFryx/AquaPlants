@@ -281,6 +281,7 @@ def dashboard_admin(request):
             'comparador_data': comparador_data,
             'cultivos_cosecha': cultivos_cosecha,
             'config_seguridad': ConfiguracionSeguridad.obtener(),
+            'carto_api_key': getattr(settings, 'CARTO_API_KEY', ''),
         }
         return render(request, 'api/dashboard_admin.html', contexto)
 

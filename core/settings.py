@@ -202,6 +202,7 @@ PASSWORD_RESET_TIMEOUT = 1800
 APP_VERSION = os.environ.get('APP_VERSION', 'v2.0.0 — AquaBrain II')
 TURNSTILE_SITE_KEY = os.environ.get('TURNSTILE_SITE_KEY', '')
 TURNSTILE_SECRET_KEY = os.environ.get('TURNSTILE_SECRET_KEY', '')
+CARTO_API_KEY = os.environ.get('CARTO_API_KEY', '')
 
 # =====================================================
 # BASE DE DATOS EN MEMORIA PARA TESTS / CI

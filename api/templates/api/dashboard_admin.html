@@ -604,10 +604,10 @@
 <script>
     // Mapa GPS Leaflet
     const mapa = L.map('mapaRM').setView([-33.4489, -70.6693], 11);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key={{ carto_api_key }}', {
         attribution: '© OpenStreetMap © CARTO',
         subdomains: 'abcd',
-        maxZoom: 19
+        maxZoom: 20
     }).addTo(mapa);
     const dispositivosMapa = JSON.parse(document.getElementById('mapa-rm-data').textContent || '[]');
     const colores = { verde: '#10B981', amarillo: '#F59E0B', rojo: '#EF4444' };
